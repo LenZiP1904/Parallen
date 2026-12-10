@@ -138,7 +138,7 @@ public:
         auto okayButton=CCMenuItemExt::createSpriteExtra(okay,[p](auto){p->onClose(nullptr);});float okayHeight=okay->m_BGSprite->getScaledContentSize().height;
         okayButton->setPosition({175,12+okayHeight/2});p->m_buttonMenu->addChild(okayButton);
         float scrollBottom=12+okayHeight+10,viewHeight=230-scrollBottom;
-        auto scroll=ScrollLayer::create({320,viewHeight});scroll->setPosition({15,scrollBottom});p->m_mainLayer->addChild(scroll);
+        auto scroll=ScrollLayer::create({320,viewHeight});scroll->setAnchorPoint({0,0});scroll->setPosition({15,scrollBottom});p->m_mainLayer->addChild(scroll);
         struct Entry{CCNode* node;float x,y;};std::vector<Entry> nodes;float height=5;
         for(auto const& [title,body]:entries){
             std::vector<ButtonIcon> icons;auto glyph=glyphForTip(title);
@@ -749,7 +749,7 @@ class SetupWindow:public Popup{
         };
         surface->moved=[this](CCPoint p){drag(p);};surface->ended=[this]{dragMode=0;};
         auto listClip=roundedClip({list.origin.x+1,list.origin.y+1,list.size.width-2,list.size.height-2},6);m_mainLayer->addChild(listClip,5);
-        rows=ScrollLayer::create(CCSize{list.size.width-2,list.size.height-24});rows->setPosition(list.origin+CCPoint{1,1});listClip->addChild(rows);
+        rows=ScrollLayer::create(CCSize{list.size.width-2,list.size.height-24});rows->setAnchorPoint({0,0});rows->setPosition(list.origin+CCPoint{1,1});listClip->addChild(rows);
         blankButton(m_buttonMenu,leftRail,91,[this]{resetCurve();})->setID("parralen-tip:Reset curve");
         blankButton(m_buttonMenu,leftRail,127,[this]{curveLayout(true);})->setID("parralen-tip:Expand curve");
         blankButton(m_buttonMenu,leftRail,229,[this]{dragMode=0;if(previewView)previewView->resetView();})->setID("parralen-tip:Reset preview view");

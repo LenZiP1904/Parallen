@@ -246,7 +246,7 @@ class PreviewView:public CCNode {
         constexpr float headerBottom=276-gap-cellSize,listBottom=66+gap,listTop=headerBottom-gap,listHeight=listTop-listBottom;
         auto pickerClip=roundedClip({344,66,143,210},6);this->addChild(pickerClip,5);
         auto scrollStencil=CCLayerColor::create({255,255,255,255},143,listHeight);scrollStencil->setPosition({344,listBottom});auto scrollClip=CCClippingNode::create(scrollStencil);pickerClip->addChild(scrollClip);
-        auto list=PaletteScrollLayer::create({143,listHeight});particleList=list;list->m_scrollLimitTop=0;list->m_scrollLimitBottom=0;list->m_peekLimitTop=0;list->m_peekLimitBottom=0;list->setPosition({344,listBottom});scrollClip->addChild(list);
+        auto list=PaletteScrollLayer::create({143,listHeight});list->setAnchorPoint({0,0});particleList=list;list->m_scrollLimitTop=0;list->m_scrollLimitBottom=0;list->m_peekLimitTop=0;list->m_peekLimitBottom=0;list->setPosition({344,listBottom});scrollClip->addChild(list);
         float height=std::max(listHeight,float((frames.size()+3)/4)*pitch-gap);list->m_contentLayer->setContentSize({143,height});
         // GenericContentLayer culls direct children using their full bounds.
         // A default screen-sized menu disappears when tall content scrolls up.
