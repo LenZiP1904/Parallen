@@ -52,7 +52,7 @@ class RateWindow:public Popup{
 public:
     static RateWindow* create(double rate,std::function<void(double)> changed){
         auto p=new RateWindow;if(!p->init(215,125)){delete p;return nullptr;}p->autorelease();p->setTitle("Easing Rate","goldFont.fnt",.5f);
-        label(p->m_mainLayer,"Rate",57,68,.45f,"chatFont.fnt");auto input=TextInput::create(85,"Rate");input->setPosition({136,68});input->setString(number(rate));input->setCommonFilter(CommonFilter::Float);input->getInputNode()->setMaxLabelScale(.55f);p->m_mainLayer->addChild(input);
+        label(p->m_mainLayer,"Rate",57,68,.45f,"chatFont.fnt");auto input=TextInput::create(85,"Rate");input->setPosition({136,68});input->setString(number(rate));input->setCommonFilter(CommonFilter::Float);input->setFontScale(.55f);p->m_mainLayer->addChild(input);
         input->setCallback([changed](auto const&s){try{auto v=std::stod(s);if(std::isfinite(v)&&v>0&&v<=100)changed(v);}catch(...){}});
         button(p->m_buttonMenu,"OK",108,27,65,[p]{p->onClose(nullptr);});return p;
     }
@@ -258,12 +258,12 @@ class SetupWindow:public Popup{
     std::vector<Slider*> curveOverlaySliders;
     bool overlaySyncing=false;
     void enableCurveOverlay(bool enabled){
-        for(auto [key,input]:curveOverlayInputs){bool active=enabled&&!(editing&&(key=="above"||key=="below"));if(!active&&input->getInputNode()->m_selected)input->defocus();input->setEnabled(active);}
+        for(auto [key,input]:curveOverlayInputs){bool active=enabled&&!(editing&&(key=="above"||key=="below"));if(!active&&input->isFocused())input->unfocus();input->setEnabled(active);}
         for(auto slider:curveOverlaySliders){int tag=slider->getThumb()->getTag();bool active=enabled&&!(editing&&(tag==2||tag==3));slider->m_enabled=active;slider->getThumb()->setEnabled(active);slider->m_touchLogic->setTouchEnabled(active);}
     }
     void syncCurveOverlay(){
         overlaySyncing=true;
-        for(auto [key,input]:curveOverlayInputs)if(!input->getInputNode()->m_selected){auto text=key=="focal"?fmt::format("{:.2f}",config.focalStrength):inputs.at(key)->getString();if(key=="distance"&&error.empty())text=fmt::format("{:.1f}",config.distance);input->setString(text);}
+        for(auto [key,input]:curveOverlayInputs)if(!input->isFocused()){auto text=key=="focal"?fmt::format("{:.2f}",config.focalStrength):inputs.at(key)->getString();if(key=="distance"&&error.empty())text=fmt::format("{:.1f}",config.distance);input->setString(text);}
         for(auto slider:curveOverlaySliders){float value=0;switch(slider->getThumb()->getTag()){case 2:value=float(layerCountSliderValue(config.above));break;case 3:value=float(layerCountSliderValue(config.below));break;case 4:value=float((config.distance-1)/29);break;case 5:value=float(zShiftSliderValue(config.zShift));break;}slider->setValue(std::clamp(value,0.f,1.f));}
         overlaySyncing=false;
     }
@@ -384,7 +384,7 @@ class SetupWindow:public Popup{
             }catch(std::exception const&e){FLAlertLayer::create("Cannot regroup",e.what(),"OK")->show();}});
         }catch(std::exception const&e){FLAlertLayer::create("Cannot make room",e.what(),"OK")->show();}
     }
-    bool listFocused()const{for(auto input:rowInputs)if(input->getInputNode()->m_selected)return true;return false;}
+    bool listFocused()const{for(auto input:rowInputs)if(input->isFocused())return true;return false;}
     void reserveHelpers(){
         if(config.ids.empty())return;
         auto inv=inventory(ui->m_editorLayer,replacing?previous.data():nullptr);std::set<int> reserved(config.ids.begin(),config.ids.end());reserved.insert(config.spawn);
@@ -412,7 +412,7 @@ class SetupWindow:public Popup{
             invalidCells.erase({index,group});invalidRows.clear();for(auto const& [cell,draft]:invalidCells)invalidRows.insert(cell.first);changed=true;playing=false;error.clear();refresh();
         }catch(std::exception const& e){invalidCells[{index,group}]=s;invalidRows.insert(index);conflicts.insert(index);error=e.what();if(status)status->setString(error.c_str());}
     }
-    void defocusRows(){for(auto input:rowInputs)if(input->getInputNode()->m_selected)input->defocus();}
+    void defocusRows(){for(auto input:rowInputs)if(input->isFocused())input->unfocus();}
     void addRow(bool above){
         if(editing)return;
         if(!invalidRows.empty()){FLAlertLayer::create("Check row values","Resolve the invalid row values before inserting layers.","OK")->show();return;}defocusRows();
@@ -432,7 +432,7 @@ class SetupWindow:public Popup{
             l->limitLabelWidth(65,.28f,.18f);
             fieldLabels[key]=l;
         }
-        auto input=TextInput::create(width/.7f,"", "bigFont.fnt");input->setScale(.7f);input->getInputNode()->setMaxLabelScale(.5f);input->setPosition({x,y});input->setCommonFilter(CommonFilter::Float);
+        auto input=TextInput::create(width/.7f,"", "bigFont.fnt");input->setScale(.7f);input->setFontScale(.5f);input->setPosition({x,y});input->setCommonFilter(CommonFilter::Float);
         if(!title.empty())input->setID("parralen-tip:"+title);
         input->setMaxCharCount(12);input->setString(value);input->setEnabled(enabled);m_mainLayer->addChild(input);inputs[key]=input;
         input->setCallback([this,key](auto const&s){readFields();});
@@ -525,9 +525,9 @@ class SetupWindow:public Popup{
             auto highlight=CCDrawNode::create();row->addChild(highlight,1);rowHighlights.push_back(highlight);
             auto zText=label(row,layerLabel(config,i),19,textCentre,.21f);zText->limitLabelWidth(29,.21f,.13f);
             rowLayerLabels.push_back(zText);
-            auto entry=[&](float x,float width,std::string text,bool group){auto input=TextInput::create(width/.65f,"");input->setScale(.65f);input->setPosition({x,textCentre});input->getBGSprite()->setScaleY(input->getBGSprite()->getScaleY()*.78f);if(invalidCells.contains({i,group}))text=invalidCells.at({i,group});input->setString(text);input->setCommonFilter(group?CommonFilter::Uint:CommonFilter::Float);input->getInputNode()->setMaxLabelScale(.34f);input->setCallback([this,i,group](std::string const&s){editRow(i,group,s);});row->addChild(input,3);rowInputs.push_back(input);return input;};
+            auto entry=[&](float x,float width,std::string text,bool group){auto input=TextInput::create(width/.65f,"");input->setScale(.65f);input->setPosition({x,textCentre});input->getBGSprite()->setScaleY(input->getBGSprite()->getScaleY()*.78f);if(invalidCells.contains({i,group}))text=invalidCells.at({i,group});input->setString(text);input->setCommonFilter(group?CommonFilter::Uint:CommonFilter::Float);input->setFontScale(.34f);input->setCallback([this,i,group](std::string const&s){editRow(i,group,s);});row->addChild(input,3);rowInputs.push_back(input);return input;};
             auto scaleBox=entry(65,43,fmt::format("{:.4f}",values[i]),false);auto gidBox=entry(116,31,std::to_string(Layout(config).layer(i)),true);if(editing){gidBox->setEnabled(false);gidBox->getBGSprite()->setVisible(false);}
-            if(i==greenRow){zText->setColor({102,255,51});scaleBox->getInputNode()->m_textLabel->setColor({102,255,51});gidBox->getInputNode()->m_textLabel->setColor({102,255,51});}
+            if(i==greenRow){zText->setColor({102,255,51});scaleBox->setTextColor({102,255,51,255});gidBox->setTextColor({102,255,51,255});}
         }
         rows->scrollToFromTop(offset);
         if(status)status->setString(error.empty()?(conflicts.empty()?"":"Resolve the red Group ID rows"):error.c_str());
@@ -548,7 +548,7 @@ class SetupWindow:public Popup{
         dragMode=0;
         for(auto [node,visible]:compactControls)node->setVisible(!expanded&&visible);
         surface->setTouchEnabled(!expanded);rows->setTouchEnabled(!expanded);rows->enableScrollWheel(!expanded);
-        for(auto [key,input]:inputs){if(expanded&&input->getInputNode()->m_selected)input->defocus();
+        for(auto [key,input]:inputs){if(expanded&&input->isFocused())input->unfocus();
             input->setEnabled(!expanded&&!(editing&&(key=="layers"||key=="start"||key=="above"||key=="below")));}
         for(auto [tag,slider]:sliders){bool enabled=!expanded&&slider->isVisible()&&(!editing||tag==4||tag==5||tag==6);slider->m_enabled=enabled;slider->getThumb()->setEnabled(enabled);slider->m_touchLogic->setTouchEnabled(enabled);}
         previewView->setExpanded(expanded);
@@ -798,7 +798,7 @@ class SetupWindow:public Popup{
                 if(underGrid)y=46;
                 if(!underGrid){auto backing=CCDrawNode::create();roundedShape(backing,{348,tag==2?234.f:70.f,135,38},4,{0,0,0,.6f});curveExpandedControls->addChild(backing);}
                 auto name=label(curveExpandedControls,title,underGrid?x:354,y,underGrid?.28f:.21f);name->setAnchorPoint(underGrid?CCPoint{.5f,.5f}:CCPoint{0,.5f});name->limitLabelWidth(70,underGrid?.28f:.21f,.16f);
-                auto input=TextInput::create(56,"");input->setScale(underGrid?.7f:.55f);input->setPosition({underGrid?x+31:465,y});input->setCommonFilter((tag==2||tag==3)?CommonFilter::Uint:CommonFilter::Float);input->getInputNode()->setMaxLabelScale(underGrid?.5f:.45f);input->setString(inputs.at(key)->getString());curveExpandedControls->addChild(input,5);curveOverlayInputs[key]=input;
+                auto input=TextInput::create(56,"");input->setScale(underGrid?.7f:.55f);input->setPosition({underGrid?x+31:465,y});input->setCommonFilter((tag==2||tag==3)?CommonFilter::Uint:CommonFilter::Float);input->setFontScale(underGrid?.5f:.45f);input->setString(inputs.at(key)->getString());curveExpandedControls->addChild(input,5);curveOverlayInputs[key]=input;
                 
                 input->setCallback([this,key](std::string const& value){if(overlaySyncing)return;inputs.at(key)->setString(value);readFields();});
                 auto slider=sizedSlider(this,menu_selector(SetupWindow::onSlider),underGrid?94.666667f:110);slider->getThumb()->setTag(tag);slider->setLiveDragging(true);placeSlider(curveExpandedControls,slider,{x,underGrid?22.f:y-16},.9f,5);curveOverlaySliders.push_back(slider);
@@ -816,7 +816,7 @@ class SetupWindow:public Popup{
         constexpr float focalX=61.333333f,curveSliderLength=94.666667f;
         focalSlider=sizedSlider(this,menu_selector(SetupWindow::onSlider),curveSliderLength);focalSlider->getThumb()->setTag(10);focalSlider->setValue(float(focalStrengthSliderValue(config.focalStrength)));focalSlider->setLiveDragging(true);placeSlider(curveExpandedControls,focalSlider,{focalX,22},.9f,8);
         auto focalName=label(curveExpandedControls,"Focal\nLength",14,46,.28f);focalName->setAnchorPoint({0,.5f});
-        auto focalInput=TextInput::create(56,"");focalInput->setScale(.7f);focalInput->setPosition({sliderRightEdge(curveExpandedControls,focalSlider)-focalInput->getScaledContentSize().width/2,46});focalInput->setCommonFilter(CommonFilter::Float);focalInput->getInputNode()->setMaxLabelScale(.5f);curveExpandedControls->addChild(focalInput,5);curveOverlayInputs["focal"]=focalInput;
+        auto focalInput=TextInput::create(56,"");focalInput->setScale(.7f);focalInput->setPosition({sliderRightEdge(curveExpandedControls,focalSlider)-focalInput->getScaledContentSize().width/2,46});focalInput->setCommonFilter(CommonFilter::Float);focalInput->setFontScale(.5f);curveExpandedControls->addChild(focalInput,5);curveOverlayInputs["focal"]=focalInput;
         focalName->limitLabelWidth(focalInput->getPositionX()-focalInput->getScaledContentSize().width/2-17,.28f,.16f);
         focalInput->setCallback([this](std::string const& text){if(overlaySyncing)return;try{size_t end;double value=std::stod(text,&end);if(end!=text.size()||!std::isfinite(value)||value<.5||value>2)return;config.focalStrength=value;for(int i=0;i<config.layers;++i)if(!config.inserted[i]&&!config.manualScales[i])config.overrides[i]=0;changed=true;playing=false;refresh();}catch(...){} });
         syncCurveOverlay();enableCurveOverlay(false);
@@ -830,19 +830,19 @@ class SetupWindow:public Popup{
     void line(CCPoint a,CCPoint b,ccColor4F c,float width=.6f){graphDrawing->drawSegment(a,b,width,c);}
     void box(CCRect r,ccColor4F fill,ccColor4F border){CCPoint p[4]={r.origin,r.origin+CCPoint{r.size.width,0},r.origin+CCPoint{r.size.width,r.size.height},r.origin+CCPoint{0,r.size.height}};drawing->drawPolygon(p,4,fill,.6f,border);}
     void update(float dt)override{
-        if(inputs.contains("fade")){bool focused=inputs.at("fade")->getInputNode()->m_selected;if(moveTimeFocused&&!focused&&error.empty())inputs.at("fade")->setString(fmt::format("{:.2f}",config.fade));moveTimeFocused=focused;}
+        if(inputs.contains("fade")){bool focused=inputs.at("fade")->isFocused();if(moveTimeFocused&&!focused&&error.empty())inputs.at("fade")->setString(fmt::format("{:.2f}",config.fade));moveTimeFocused=focused;}
         if(curveExpanded)syncCurveOverlay();
         int greenRow=midpointIndex(config);
         auto rowVisibility=previewLayerVisibility(config);
         bool rowFocused=listFocused();if(rowWasFocused&&!rowFocused)refresh();rowWasFocused=rowFocused;
-        for(size_t i=0;i<rowLayerLabels.size()&&i<values.size();++i){ccColor3B color=!rowVisibility[i]?(i==size_t(greenRow)?ccColor3B{180,80,255}:ccColor3B{255,60,60}):config.inserted[i]?ccColor3B{255,153,26}:i==size_t(greenRow)?ccColor3B{102,255,51}:ccColor3B{255,255,255};rowLayerLabels[i]->setColor(color);if(i*2+1<rowInputs.size()){rowInputs[i*2]->getInputNode()->m_textLabel->setColor(color);rowInputs[i*2+1]->getInputNode()->m_textLabel->setColor(color);}}
+        for(size_t i=0;i<rowLayerLabels.size()&&i<values.size();++i){ccColor3B color=!rowVisibility[i]?(i==size_t(greenRow)?ccColor3B{180,80,255}:ccColor3B{255,60,60}):config.inserted[i]?ccColor3B{255,153,26}:i==size_t(greenRow)?ccColor3B{102,255,51}:ccColor3B{255,255,255};rowLayerLabels[i]->setColor(color);if(i*2+1<rowInputs.size()){rowInputs[i*2]->setTextColor({color.r,color.g,color.b,255});rowInputs[i*2+1]->setTextColor({color.r,color.g,color.b,255});}}
         for(int i=0;i<(int)rowHighlights.size();++i){auto d=rowHighlights[i];d->clear();if(conflicts.contains(i))roundedShape(d,{1,1,list.size.width-4,22},4,{1,.1f,.1f,.55f});else if(i==selectedRow)roundedShape(d,{1,1,list.size.width-4,22},4,{.3f,1,.2f,.25f});if(i==selectedRow)roundedShape(d,{1,1,list.size.width-4,22},4,{0,0,0,0},{.4f,1,.2f,1},.5f);}
         for(auto entry:{std::pair{"min",&minFocused},std::pair{"max",&maxFocused}}){
-            auto input=inputs.at(entry.first);bool focused=input->getInputNode()->m_selected;
+            auto input=inputs.at(entry.first);bool focused=input->isFocused();
             if(*entry.second&&!focused&&error.empty())input->setString(fmt::format("{:.3f}",entry.first==std::string("min")?config.minimum:config.maximum));
             *entry.second=focused;
         }
-        if(inputs.contains("distance")){auto input=inputs.at("distance");bool focused=input->getInputNode()->m_selected;if(spacingWasFocused&&!focused&&error.empty())input->setString(fmt::format("{:.1f}",config.distance));spacingWasFocused=focused;}
+        if(inputs.contains("distance")){auto input=inputs.at("distance");bool focused=input->isFocused();if(spacingWasFocused&&!focused&&error.empty())input->setString(fmt::format("{:.1f}",config.distance));spacingWasFocused=focused;}
         if(sliders.contains(6))sliders.at(6)->setValue(std::clamp(float(config.fade/5),0.f,1.f));
         if(playToggle)toggleOpacity(playToggle,true);
         if(playing)elapsed+=std::max(0.f,dt);

@@ -45,15 +45,15 @@ class EasingWindow:public Popup{
         iconButton(m_buttonMenu,"GJ_resetBtn_001.png",394,112,.65f,[this]{if(read())restart();});
         label(m_mainLayer,"Duration",62,73,.37f,"goldFont.fnt");
         label(m_mainLayer,"Ease Rate",328,73,.37f,"goldFont.fnt");
-        duration=TextInput::create(58,"");duration->setPosition({142,73});duration->setString(fmt::format("{:.2f}",config.fade));duration->setCommonFilter(CommonFilter::Float);duration->getInputNode()->setMaxLabelScale(.6f);m_mainLayer->addChild(duration);
-        rate=TextInput::create(58,"");rate->setPosition({400,73});rate->setString(number(config.rate));rate->setCommonFilter(CommonFilter::Float);rate->getInputNode()->setMaxLabelScale(.6f);m_mainLayer->addChild(rate);
+        duration=TextInput::create(58,"");duration->setPosition({142,73});duration->setString(fmt::format("{:.2f}",config.fade));duration->setCommonFilter(CommonFilter::Float);duration->setFontScale(.6f);m_mainLayer->addChild(duration);
+        rate=TextInput::create(58,"");rate->setPosition({400,73});rate->setString(number(config.rate));rate->setCommonFilter(CommonFilter::Float);rate->setFontScale(.6f);m_mainLayer->addChild(rate);
         for(int i=0;i<2;++i){auto slider=Slider::create(this,menu_selector(EasingWindow::onSlider),.7f);slider->getThumb()->setTag(i+1);slider->setValue(i?std::clamp((float)((config.rate-.1)/4.9),0.f,1.f):std::clamp((float)(config.fade/5),0.f,1.f));slider->setLiveDragging(true);placeSlider(m_mainLayer,slider,{i?365.f:96.f,42},.85f);auto input=i?rate:duration;input->setPositionX(sliderRightEdge(m_mainLayer,slider)-input->getScaledContentSize().width/2);}
         auto changed=[this](auto const&){if(read())restart();};duration->setCallback(changed);rate->setCallback(changed);
         button(m_buttonMenu,"OK",226,30,64,[this]{if(!read()){FLAlertLayer::create("Check values","Enter a valid Duration and Ease Rate.","OK")->show();return;}commit(config);onClose(nullptr);});
         select(config.easing);restart();scheduleUpdate();return true;
     }
     void update(float dt)override{
-        bool focused=duration->getInputNode()->m_selected;if(durationFocused&&!focused&&read())duration->setString(fmt::format("{:.2f}",config.fade));durationFocused=focused;
+        bool focused=duration->isFocused();if(durationFocused&&!focused&&read())duration->setString(fmt::format("{:.2f}",config.fade));durationFocused=focused;
         elapsed+=std::clamp(dt,0.f,.1f);float durationSeconds=std::max(.01f,(float)config.fade);
         if(elapsed>durationSeconds+.5f)elapsed=0;
         for(int i=0;i<19;++i){actions[i]->update(std::clamp(elapsed/durationSeconds,0.f,1.f));markers[i]->setPosition({14+probes[i]->getPositionX()*70,14});}

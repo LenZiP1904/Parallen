@@ -154,7 +154,7 @@ class PreviewView:public CCNode {
     void onZoom(CCObject*){if(!expanded)return;double value=state->fit?.1+std::clamp(zoomSlider->getValue(),0.f,1.f)*9.9:.4+std::clamp(zoomSlider->getValue(),0.f,1.f)*2.6;if(state->valueSnapping)value=snappedValue(value,.1,state->fit?.1:.4,state->fit?10.:3.,state->fit?state->defaultPreviewZoom:state->defaultCameraZoom);zoom(float(value));}
     void zoomControls(){
         bool enabled=expanded;
-        if(!enabled&&zoomInput->getInputNode()->m_selected)zoomInput->defocus();
+        if(!enabled&&zoomInput->isFocused())zoomInput->unfocus();
         zoomInput->setEnabled(enabled);zoomSlider->m_enabled=enabled;
         zoomSlider->getThumb()->setEnabled(enabled);zoomSlider->m_touchLogic->setTouchEnabled(enabled);
         syncZoom();
@@ -222,7 +222,7 @@ class PreviewView:public CCNode {
         zoomSlider=sizedSlider(this,menu_selector(PreviewView::onZoom),trackRight-trackLeft);zoomSlider->setLiveDragging(true);
         placeSlider(this,zoomSlider,{(trackLeft+trackRight)/2,22},.9f,8);
         zoomInput=TextInput::create(56,"Zoom");zoomInput->setScale(.7f);zoomInput->setPosition({trackRight-zoomInput->getScaledContentSize().width/2,46});
-        zoomInput->setCommonFilter(CommonFilter::Float);zoomInput->getInputNode()->setMaxLabelScale(.5f);this->addChild(zoomInput,8);
+        zoomInput->setCommonFilter(CommonFilter::Float);zoomInput->setFontScale(.5f);this->addChild(zoomInput,8);
         zoomBGColor=zoomInput->getBGSprite()->getColor();zoomBGOpacity=zoomInput->getBGSprite()->getOpacity();
         zoomInput->setCallback([this](std::string const&s){if(!expanded)return;try{size_t pos;float value=std::stof(s,&pos);if(pos==s.size()&&std::isfinite(value)&&value>=(state->fit?.1f:.4f)&&value<=(state->fit?10.f:3.f)){(state->fit?state->previewZoom:state->zoom)=value;zoomSlider->setValue(state->fit?(value-.1f)/9.9f:(value-.4f)/2.6f);}}catch(...){}});
         syncZoom();
@@ -296,7 +296,7 @@ public:
         if(values.empty())return;
         for(auto face:cubeFaces)face->setVisible(false);
         dt=std::clamp(dt,0.f,.1f);
-        bool focused=zoomInput->getInputNode()->m_selected;
+        bool focused=zoomInput->isFocused();
         if(zoomFocused&&!focused)syncZoom();zoomFocused=focused;
         background->clear();roundedShape(background,viewport,7,{state->background.r/255.f,state->background.g/255.f,state->background.b/255.f,1});
         frameDrawing->clear();roundedShape(frameDrawing,viewport,7,{0,0,0,0},{130/255.f,64/255.f,32/255.f,1},1);
@@ -474,7 +474,7 @@ public:
         expanded=value;dragging=-1;viewport=value?expandedViewport:compactViewport;
         if(!value)state->warp=false;
         for(auto control:expandedControls)control->setVisible(value);
-        if(!value&&zoomInput->getInputNode()->m_selected)zoomInput->defocus();
+        if(!value&&zoomInput->isFocused())zoomInput->unfocus();
         zoomControls();
         particleList->setTouchEnabled(value);particleList->enableScrollWheel(value);update(0);
     }
