@@ -1,5 +1,9 @@
 #pragma once
 #include <algorithm>
+#include <charconv>
+#include <cctype>
+#include <cerrno>
+#include <cstdlib>
 #include <cmath>
 #include <iomanip>
 #include <map>
@@ -24,19 +28,39 @@ inline std::string serialize(Object const& o) {
     std::string s; for (auto const& [k,v] : o) s += std::to_string(k) + "," + v + ",";
     if (!s.empty()) s.back() = ';'; return s;
 }
+inline std::optional<int> parseInteger(std::string_view text, bool complete = false) noexcept {
+    while (!text.empty() && std::isspace(static_cast<unsigned char>(text.front()))) text.remove_prefix(1);
+    if (!text.empty() && text.front() == '+') {
+        text.remove_prefix(1);
+        if (text.empty() || text.front() == '-' || text.front() == '+') return std::nullopt;
+    }
+    int value = 0;
+    const auto result = std::from_chars(text.data(), text.data() + text.size(), value);
+    if (result.ec != std::errc{} || (complete && result.ptr != text.data() + text.size())) return std::nullopt;
+    return value;
+}
 inline Object parse(std::string const& s) {
-    Object o; std::istringstream stream(s); std::string k,v;
-    while (std::getline(stream,k,',') && std::getline(stream,v,',')) {
-        try { o[std::stoi(k)] = v; } catch (...) {}
-    } return o;
+    Object o;
+    std::istringstream stream(s.substr(0, s.find(';')));
+    std::string k, v;
+    while (std::getline(stream, k, ',') && std::getline(stream, v, ',')) {
+        if (auto key = parseInteger(k, true)) o[*key] = v;
+    }
+    return o;
 }
 inline int integer(Object const& o, int key, int fallback = 0) {
-    auto it=o.find(key); if(it==o.end()) return fallback;
-    try { return std::stoi(it->second); } catch (...) { return fallback; }
+    auto it = o.find(key);
+    if (it == o.end()) return fallback;
+    return parseInteger(it->second).value_or(fallback);
 }
 inline double real(Object const& o, int key, double fallback = 0) {
-    auto it=o.find(key); if(it==o.end()) return fallback;
-    try { return std::stod(it->second); } catch (...) { return fallback; }
+    auto it = o.find(key);
+    if (it == o.end()) return fallback;
+    char* end = nullptr;
+    errno = 0;
+    const double value = std::strtod(it->second.c_str(), &end);
+    if (end == it->second.c_str() || errno == ERANGE || !std::isfinite(value)) return fallback;
+    return value;
 }
 struct Config {
     int layers=50, start=1, spawn=9999;
@@ -355,7 +379,7 @@ inline bool isRigMarker(Object const& object,int rigSpawn){
     auto groups=object.find(57);if(groups==object.end())return false;
     std::istringstream stream(groups->second);std::string group;
     while(std::getline(stream,group,'.')){
-        try{size_t end;int id=std::stoi(group,&end);if(end==group.size()&&id==rigSpawn)return true;}catch(...){}
+        if(auto id=parseInteger(group,true);id&&*id==rigSpawn)return true;
     }return false;
 }
 inline std::vector<double> transitionValues(std::vector<double> const& from,std::vector<double> const& to,double blend){auto result=to;for(size_t i=0;i<result.size()&&i<from.size();++i)result[i]=std::lerp(from[i],to[i],blend);return result;}
@@ -481,7 +505,7 @@ inline std::optional<SavedEditSet> recoverEditSet(Config base,std::vector<Object
 inline bool hasGroup(Object const& object,int group){
     auto found=object.find(57);if(found==object.end())return false;
     std::istringstream stream(found->second);std::string item;
-    while(std::getline(stream,item,'.'))try{size_t end;int id=std::stoi(item,&end);if(end==item.size()&&id==group)return true;}catch(...){}
+    while(std::getline(stream,item,'.'))if(auto id=parseInteger(item,true);id&&*id==group)return true;
     return false;
 }
 // Native text objects stay outside GameObject's sprite children and save normally.

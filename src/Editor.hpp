@@ -36,18 +36,18 @@ inline Inventory inventory(LevelEditorLayer* layer,CCArray* ignored=nullptr) {
         // Include references, not just memberships, when finding a genuinely unused Spawn GID.
         auto data=parse(obj->getSaveString(layer));
         if(isConfigMetadata(data))metadata.push_back(data);
-        if(obj->m_objectID==rigMarkerID){auto groups=data.find(57);if(groups!=data.end()){std::istringstream stream(groups->second);std::string group;while(std::getline(stream,group,'.'))try{markerSpawns.insert(std::stoi(group));}catch(...){}}}
+        if(obj->m_objectID==rigMarkerID){auto groups=data.find(57);if(groups!=data.end()){std::istringstream stream(groups->second);std::string group;while(std::getline(stream,group,'.'))if(auto id=parseInteger(group,true))markerSpawns.insert(*id);}}
         for(int key:{51,71,225,95}) {int id=integer(data,key);if(id>0&&id<=maxGroup)result.used.insert(id);}
         for(int key:{57,274}) {
             auto it=data.find(key);if(it==data.end())continue;
             std::istringstream s(it->second);std::string g;
-            while(std::getline(s,g,'.')){try{int id=std::abs(std::stoi(g));if(id>0&&id<=maxGroup)result.used.insert(id);}catch(...){}}
+            while(std::getline(s,g,'.')){if(auto id=parseInteger(g,true);id&&*id>=-maxGroup&&*id<=maxGroup&&*id!=0)result.used.insert(std::abs(*id));}
         }
         if(obj->m_objectID==1268)spawnPositions[integer(data,51)]={real(data,2),real(data,3)};
         if(obj->m_objectID==3013&&integer(data,355)==1){
             auto groups=data.find(57);if(groups!=data.end()){
                 std::istringstream stream(groups->second);std::string group;
-                while(std::getline(stream,group,'.'))try{editsBySpawn[std::stoi(group)].push_back(data);}catch(...){}
+                while(std::getline(stream,group,'.'))if(auto id=parseInteger(group,true))editsBySpawn[*id].push_back(data);
             }
         }
         if(obj->m_objectID!=3008)continue;
@@ -55,7 +55,7 @@ inline Inventory inventory(LevelEditorLayer* layer,CCArray* ignored=nullptr) {
         if(effect!=integer(data,51)||!data.contains(57))continue;
         // One activation group is used by all triggers in this rig.
         std::istringstream groups(data[57]);std::string g;
-        while(std::getline(groups,g,'.'))try{bySpawn[std::stoi(g)][effect]=data;}catch(...){}
+        while(std::getline(groups,g,'.'))if(auto id=parseInteger(g,true))bySpawn[*id][effect]=data;
     }
     auto configurations=readConfigObjects(metadata);
     for(auto const& [spawn, entries]:bySpawn){

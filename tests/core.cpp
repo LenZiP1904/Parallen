@@ -5,8 +5,27 @@
 #include <iostream>
 using namespace parralen;
 void require(bool condition,char const* message){if(!condition)throw std::runtime_error(message);}
-int main(){
+int main(int argc, char** argv){
     try{
+        {
+            const auto data = parse("bad,12,99999999999999999999,3,1,3008,2,15,3,-7.5;");
+            require(data.size()==3 && integer(data,1)==3008 && real(data,3)==-7.5,
+                "Malformed keys must be skipped without losing valid object fields");
+            require(!parseInteger("") && !parseInteger("++1") && !parseInteger("+-1")
+                && !parseInteger("2147483648") && !parseInteger("-2147483649"),
+                "Invalid and overflowing integers must not throw");
+            require(parseInteger("+42",true)==42 && parseInteger("-2147483648",true)==std::numeric_limits<int>::min(),
+                "Signed integer boundaries must remain readable");
+            require(integer({{1,"broken"}},1,73)==73 && integer({{1,"99999999999999"}},1,73)==73,
+                "Invalid numeric properties must use their fallback");
+            require(real({{1,"1e9999"}},1,73)==73 && real({{1,"nan"}},1,73)==73,
+                "Non-finite numeric properties must use their fallback");
+            require(hasGroup({{57,"garbage.999999999999999999.+42"}},42),
+                "Malformed group entries must not hide valid groups");
+            require(parse("1,211;1,999;").at(1)=="211",
+                "Object parsing must stop at the object terminator");
+        }
+        if (argc > 1 && std::string_view(argv[1]) == "--parse-only") { std::cout << "Parsing regression checks passed\n"; return 0; }
         {require(unbase64("-_8=")==unbase64("+/8="),"Native URL-safe Base64 not decoded");auto c=factoryConfig();initializeRows(c);c.previewState=std::string(6000,'x');auto objects=configObjects(c,0,0);for(auto& o:objects){auto& text=o[31];std::replace(text.begin(),text.end(),'+','-');std::replace(text.begin(),text.end(),'/','_');}require(readConfigObjects(objects).contains(c.spawn),"Native encoded settings cannot reopen");}
 
         {auto c=factoryConfig();initializeRows(c);c.helperStart=3000;c.previewState=std::string(5000,'x');auto pieces=configObjects(c,15,15);require(pieces.size()>1,"Long config not split");for(auto const& p:pieces)require(p.at(31).size()<1000&&belongsToBaseRig(p,c),"Metadata chunk too large or not owned");auto read=readConfigObjects(pieces);require(read.contains(c.spawn)&&encodeConfig(read.at(c.spawn))==encodeConfig(c),"Split metadata does not reopen losslessly");auto missing=pieces;missing.pop_back();require(readConfigObjects(missing).empty(),"Incomplete metadata accepted");auto numeric=rigNumber(c.spawn,1,45,15);numeric.erase(32);numeric[128]=numeric[129]="0.4";numeric[155]="2";require(isRigNumber(numeric,c.spawn),"Native saved number skipped during linking");
@@ -24,7 +43,7 @@ int main(){
             for(double height:{126.,212.}){double scale=previewMath::previewHeightScale(height,212.);require(std::abs(height/scale-212)<1e-10,"Preview vertical framing changes between layouts");}
             auto c=factoryConfig();initializeRows(c);c.helperStart=3000;insertLayer(c,2);c.zShift=0;auto visible=generate(c,0,0);for(auto const& o:visible)if(integer(o,1)==3008){int index=0;while(c.ids[index]!=integer(o,51))++index;if(index==midpointIndex(c))require(o.at(43)==hsvAdjustment({255,255,255},{102,255,51}),"Midpoint Area Scale is not green");else if(c.inserted[index])require(o.at(43)==hsvAdjustment({255,255,255},{255,153,26}),"Inserted Area Scale is not orange");}
             c.zShift=300;auto values=scales(c);auto hidden=generateEdit(c,0,0);bool red=false;for(int i=0;i<c.layers;++i)if(!previewLayerVisibility(c)[i]){red=true;require(hidden[i+1].at(43)==hsvAdjustment({255,255,255},i==midpointIndex(c)?RGB{180,80,255}:RGB{255,51,51}),"Hidden Edit Area Scale is not red");}require(red,"Colour test has no hidden layer");
-            Object retinted=hidden.back();c.zShift=0;colourAreaTrigger(retinted,c,c.layers-1);require(!retinted.contains(43)&&!retinted.contains(21),"Visible normal layer retains red tint");
+            Object retinted=hidden.back();c.zShift=0;colourAreaTrigger(retinted,c,c.layers-1,previewLayerVisibility(c),midpointIndex(c));require(!retinted.contains(43)&&!retinted.contains(21),"Visible normal layer retains red tint");
             double focal=perspectiveFocalDistance(c);c.zShift=focal-c.positions.back()*c.distance;require(std::isinf(uncappedPointScale(c,c.layers-1))&&scales(c).back()==60,"Uncapped readout changes physical limit or hides infinity");
             auto base=generate(c,100,200),edit=generateEdit(c,100,200);require(real(edit[0],2)==real(base[0],2)+30,"Edit Spawn not shifted one block");int i=0;for(auto const& o:base)if(integer(o,1)==3008){auto const& e=edit[++i];require(real(e,2)==real(o,2)-15&&real(e,3)==200-60-((i-1)/9)*60&&real(e,128)==.25,"Edit Area Scale size/spacing differs from New");}
         }
