@@ -385,16 +385,17 @@ class SetupWindow:public Popup{
         }catch(std::exception const&e){FLAlertLayer::create("Cannot make room",e.what(),"OK")->show();}
     }
     bool listFocused()const{for(auto input:rowInputs)if(input->isFocused())return true;return false;}
-    void reserveHelpers(){
-        if(config.ids.empty())return;
-        auto inv=inventory(ui->m_editorLayer,replacing?previous.data():nullptr);std::set<int> reserved(config.ids.begin(),config.ids.end());reserved.insert(config.spawn);
-        int count=(config.layers+8)/9+3;
+    void reserveHelpers(Config& candidate){
+        if(candidate.ids.empty())return;
+        auto inv=inventory(ui->m_editorLayer,replacing?previous.data():nullptr);std::set<int> reserved(candidate.ids.begin(),candidate.ids.end());reserved.insert(candidate.spawn);
+        int count=(candidate.layers+8)/9+3;
         auto free=[&](int first){if(first<1||first+count-1>maxGroup)return false;for(int id=first;id<first+count;++id)if(reserved.contains(id)||inv.used.contains(id))return false;return true;};
-        if(config.helperStart&&free(config.helperStart))return;
-        for(int id=std::max(1,config.start+config.above+config.below+1);id+count-1<=maxGroup;++id)if(free(id)){config.helperStart=id;return;}
-        for(int id=1;id+count-1<=maxGroup;++id)if(free(id)){config.helperStart=id;return;}
+        if(candidate.helperStart&&free(candidate.helperStart))return;
+        for(int id=std::max(1,candidate.start+candidate.above+candidate.below+1);id+count-1<=maxGroup;++id)if(free(id)){candidate.helperStart=id;return;}
+        for(int id=1;id+count-1<=maxGroup;++id)if(free(id)){candidate.helperStart=id;return;}
         throw std::runtime_error("No room remains for the helper groups.");
     }
+    void reserveHelpers(){reserveHelpers(config);}
     void checkConflicts(){
         conflicts=invalidRows;auto inv=inventory(ui->m_editorLayer,replacing?previous.data():nullptr);std::map<int,int> count;
         for(int id:config.ids)++count[id];
@@ -409,7 +410,7 @@ class SetupWindow:public Popup{
         try{size_t end;double value=std::stod(s,&end);if(end!=s.size()||!std::isfinite(value)||value<=0)throw std::runtime_error("Enter a positive number.");
             if(group){if(value!=std::floor(value)||value>maxGroup)throw std::runtime_error("Group IDs must be whole numbers from 1-9999.");config.ids[index]=(int)value;config.manualIDs[index]=true;}
             else{if(value>1000000)throw std::runtime_error("Scale is too large.");config.overrides[index]=value;config.manualScales[index]=true;}
-            invalidCells.erase({index,group});invalidRows.clear();for(auto const& [cell,draft]:invalidCells)invalidRows.insert(cell.first);changed=true;playing=false;error.clear();refresh();
+            invalidCells.erase({index,group});invalidRows.clear();for(auto const& [cell,draft]:invalidCells)invalidRows.insert(cell.first);changed=true;playing=false;error.clear();refresh(true);
         }catch(std::exception const& e){invalidCells[{index,group}]=s;invalidRows.insert(index);conflicts.insert(index);error=e.what();if(status)status->setString(error.c_str());}
     }
     void defocusRows(){for(auto input:rowInputs)if(input->isFocused())input->unfocus();}
@@ -463,11 +464,11 @@ class SetupWindow:public Popup{
         try{
             auto read=[this](char const*k){auto s=inputs.at(k)->getString();size_t pos=0;double d=std::stod(s,&pos);if(pos!=s.size()||!std::isfinite(d))throw std::runtime_error("Enter valid numeric values.");return d;};
             auto readInt=[&](char const*k){double n=read(k);if(n!=std::floor(n)||n<1||n>9999)throw std::runtime_error("Layer and group values must be whole numbers from 1-9999.");return (int)n;};
-            Config next=config;next.spawn=readInt("spawn");
+            Config next=config;next.spawn=readInt("spawn");bool resized=false;int nextCubeLayer=expandedState->cubeLayer;
             int start=readInt("start");if(start!=next.start)shiftStart(next,start);
             if(config.perspective){
                 double a=read("above"),b=read("below");if(a<0||b<0||(!editing&&(a<1||b<1))||a+b>8980||a!=std::floor(a)||b!=std::floor(b))throw std::runtime_error("Layers Above and Below must each be at least 1.");int above=(int)a,below=(int)b;
-                if(above!=config.above||below!=config.below){defocusRows();double selectedDepth=expandedState->cubeLayer>=0&&expandedState->cubeLayer<config.layers?config.positions[expandedState->cubeLayer]:0;resizeLayerCounts(next,above,below,inventory(ui->m_editorLayer,replacing?previous.data():nullptr).used);expandedState->cubeLayer=-1;for(int i=0;i<next.layers;++i)if(std::abs(next.positions[i]-selectedDepth)<1e-8){expandedState->cubeLayer=i;break;}changed=true;selectedRow=-1;invalidRows.clear();invalidCells.clear();}
+                if(above!=config.above||below!=config.below){defocusRows();double selectedDepth=expandedState->cubeLayer>=0&&expandedState->cubeLayer<config.layers?config.positions[expandedState->cubeLayer]:0;resizeLayerCounts(next,above,below,inventory(ui->m_editorLayer,replacing?previous.data():nullptr).used);nextCubeLayer=-1;for(int i=0;i<next.layers;++i)if(std::abs(next.positions[i]-selectedDepth)<1e-8){nextCubeLayer=i;break;}resized=true;}
                 next.distance=std::round(read("distance")*10)/10;next.zShift=read("zshift");
                 if(next.distance<1||next.distance>30)throw std::runtime_error("Z Spacing must be 1.0 to 30.0.");
                 if(next.zShift<minimumZShift||next.zShift>maximumZShift)throw std::runtime_error("Z Shift must be -600 to 300.");
@@ -478,12 +479,13 @@ class SetupWindow:public Popup{
             if(!config.perspective&&inputs.at("min")->getString()!=fmt::format("{:.3f}",config.minimum))next.minimum=read("min");
             if(!config.perspective&&inputs.at("max")->getString()!=fmt::format("{:.3f}",config.maximum))next.maximum=read("max");
             if(editing)next.fade=read("fade");
-            config=next;reserveHelpers();validate(config);changed=true;
+            reserveHelpers(next);validate(next);config=std::move(next);changed=true;
+            if(resized){expandedState->cubeLayer=nextCubeLayer;selectedRow=-1;invalidRows.clear();invalidCells.clear();}
             if(config.perspective){if(sliders.contains(4))sliders.at(4)->setValue(std::clamp(float((config.distance-1)/29),0.f,1.f));if(sliders.contains(5))sliders.at(5)->setValue(float(zShiftSliderValue(config.zShift)));sliders.at(2)->setValue(std::clamp(float(layerCountSliderValue(config.above)),0.f,1.f));sliders.at(3)->setValue(std::clamp(float(layerCountSliderValue(config.below)),0.f,1.f));}
             error.clear();playing=false;refresh();
         }catch(std::exception const&e){error=e.what();if(status)status->setString(error.c_str());}
     }
-    void refresh(){
+    void refresh(bool preserveInputs=false){
         if(focalSlider)focalSlider->setValue(float(focalStrengthSliderValue(config.focalStrength)));
         error.clear();
         try{reserveHelpers();}catch(std::exception const&e){error=e.what();}
@@ -506,6 +508,16 @@ class SetupWindow:public Popup{
             }
         }
         if(!rows||listFocused())return;
+        // A TextInput callback must not destroy its own input/listener. Reuse
+        // existing rows while typing; normal rebuilds still happen after blur.
+        if(preserveInputs){
+            for(size_t i=0;i<values.size()&&i*2+1<rowInputs.size();++i){
+                if(!rowInputs[i*2]->isFocused()&&!invalidCells.contains({int(i),false}))rowInputs[i*2]->setString(fmt::format("{:.4f}",values[i]));
+                if(!rowInputs[i*2+1]->isFocused()&&!invalidCells.contains({int(i),true}))rowInputs[i*2+1]->setString(std::to_string(Layout(config).layer(int(i))));
+            }
+            if(status)status->setString(error.empty()?(conflicts.empty()?"":"Resolve the red Group ID rows"):error.c_str());
+            return;
+        }
         rowInputs.clear();rowNodes.clear();rowHighlights.clear();rowLayerLabels.clear();
         float offset=rows->getScrollFromTop();auto content=rows->m_contentLayer;content->removeAllChildren();
         float width=list.size.width-2,height=std::max(list.size.height-24,config.layers*24.f);content->setContentSize({width,height});
@@ -830,6 +842,7 @@ class SetupWindow:public Popup{
     void line(CCPoint a,CCPoint b,ccColor4F c,float width=.6f){graphDrawing->drawSegment(a,b,width,c);}
     void box(CCRect r,ccColor4F fill,ccColor4F border){CCPoint p[4]={r.origin,r.origin+CCPoint{r.size.width,0},r.origin+CCPoint{r.size.width,r.size.height},r.origin+CCPoint{0,r.size.height}};drawing->drawPolygon(p,4,fill,.6f,border);}
     void update(float dt)override{
+        if(values.empty()||values.size()!=size_t(config.layers)||config.positions.size()!=values.size()||config.inserted.size()!=values.size())return;
         if(inputs.contains("fade")){bool focused=inputs.at("fade")->isFocused();if(moveTimeFocused&&!focused&&error.empty())inputs.at("fade")->setString(fmt::format("{:.2f}",config.fade));moveTimeFocused=focused;}
         if(curveExpanded)syncCurveOverlay();
         int greenRow=midpointIndex(config);

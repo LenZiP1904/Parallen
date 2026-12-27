@@ -26,6 +26,23 @@ int main(int argc, char** argv){
                 "Object parsing must stop at the object terminator");
         }
         if (argc > 1 && std::string_view(argv[1]) == "--parse-only") { std::cout << "Parsing regression checks passed\n"; return 0; }
+        {
+            std::vector<Object> broken{{{1,"914"},{31,base64("PRLNP1 9999 2 3 AA")}},{{1,"914"},{31,base64("PRLNP1 9999 1 2 BB")}}};
+            require(readConfigObjects(broken).empty(),"Conflicting chunk counts must be ignored without throwing");
+            auto config=factoryConfig();initializeRows(config);config.previewState=std::string(3000,'x');auto parts=configObjects(config,0,0);
+            std::reverse(parts.begin(),parts.end());parts.push_back(parts.front());
+            auto recovered=readConfigObjects(parts);require(recovered.contains(config.spawn)&&encodeConfig(recovered.at(config.spawn))==encodeConfig(config),"Reordered or identical repeated chunks lost valid settings");
+            auto contradictory=parts.front();contradictory[31]=base64(unbase64(contradictory[31])+"X");parts.push_back(contradictory);
+            require(readConfigObjects(parts).empty(),"Contradictory duplicate chunks accepted");
+        }
+        {
+            auto ordinary=previewMath::boundedCells(-2,2,-1,1,32);require(ordinary.size()==15&&ordinary.front()==std::array<int,2>{-2,-1}&&ordinary.back()==std::array<int,2>{2,1},"Ordinary preview lattice changed");
+            auto dense=previewMath::boundedCells(-26,26,-17,17,previewMath::maxPreviewItems/250);
+            require(!dense.empty()&&dense.size()*250<=previewMath::maxPreviewItems,"Dense preview exceeds shared rendering budget");
+            auto huge=previewMath::boundedCells(std::numeric_limits<int>::min(),std::numeric_limits<int>::max(),std::numeric_limits<int>::min(),std::numeric_limits<int>::max(),4096);
+            require(huge.size()<=4096&&huge.front()[0]==std::numeric_limits<int>::min()&&huge.back()[0]==std::numeric_limits<int>::max(),"Extreme preview ranges overflow or lose coverage");
+            require(previewMath::boundedCells(2,1,0,0,1).empty()&&previewMath::boundedCells(0,0,0,0,0).empty(),"Empty preview ranges accepted");
+        }
         {require(unbase64("-_8=")==unbase64("+/8="),"Native URL-safe Base64 not decoded");auto c=factoryConfig();initializeRows(c);c.previewState=std::string(6000,'x');auto objects=configObjects(c,0,0);for(auto& o:objects){auto& text=o[31];std::replace(text.begin(),text.end(),'+','-');std::replace(text.begin(),text.end(),'/','_');}require(readConfigObjects(objects).contains(c.spawn),"Native encoded settings cannot reopen");}
 
         {auto c=factoryConfig();initializeRows(c);c.helperStart=3000;c.previewState=std::string(5000,'x');auto pieces=configObjects(c,15,15);require(pieces.size()>1,"Long config not split");for(auto const& p:pieces)require(p.at(31).size()<1000&&belongsToBaseRig(p,c),"Metadata chunk too large or not owned");auto read=readConfigObjects(pieces);require(read.contains(c.spawn)&&encodeConfig(read.at(c.spawn))==encodeConfig(c),"Split metadata does not reopen losslessly");auto missing=pieces;missing.pop_back();require(readConfigObjects(missing).empty(),"Incomplete metadata accepted");auto numeric=rigNumber(c.spawn,1,45,15);numeric.erase(32);numeric[128]=numeric[129]="0.4";numeric[155]="2";require(isRigNumber(numeric,c.spawn),"Native saved number skipped during linking");
@@ -125,7 +142,7 @@ int main(int argc, char** argv){
         }
 
         for(auto kind:{ButtonIcon::Expand,ButtonIcon::Collapse,ButtonIcon::Cog,ButtonIcon::Reset,ButtonIcon::Warp,ButtonIcon::Fit,ButtonIcon::EditorZoom,ButtonIcon::Plus,ButtonIcon::Minus,ButtonIcon::Grid,ButtonIcon::Play,ButtonIcon::Pause,ButtonIcon::Switch,ButtonIcon::Back}){
-            auto png=iconBytes(kind);require(png.size>33&&png.data[0]==137&&png.data[1]=='P'&&png.data[2]=='N'&&png.data[3]=='G'&&png.data[25]==6,"Icon artwork is not an RGBA PNG");
+            auto png=iconBytes(kind);require(png.size>33&&png.data[0]==137&&png.data[1]=='P'&&png.data[2]=='N'&&png.data[3]=='G'&&(png.data[25]==6||png.data[25]==3),"Icon artwork is not a supported RGBA or indexed PNG");
             auto geometry=icons::geometry(kind);require(!geometry.empty(),"Missing vector icon geometry");
             for(auto const& shape:geometry){for(auto p:shape.points)require(std::isfinite(p.x)&&std::isfinite(p.y)&&p.x>=(shape.outline?icons::outlineRadius:0)&&p.x<=32-(shape.outline?icons::outlineRadius:0)&&p.y>=(shape.outline?icons::outlineRadius:0)&&p.y<=32-(shape.outline?icons::outlineRadius:0),"Icon extends outside its centred canvas");if(shape.fill==icons::Fill::None)continue;auto triangles=icons::triangles(shape.points);require(!triangles.empty(),"A filled icon contour could not be triangulated");double sum=0;for(auto t:triangles)sum+=std::abs(icons::cross(t[0],t[1],t[2]))/2;require(std::abs(sum-std::abs(icons::area(shape.points)))<1e-7,"Icon triangulation changes the filled area");}
         }

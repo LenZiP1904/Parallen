@@ -342,11 +342,15 @@ inline std::vector<Object> configObjects(Config const& c,double x,double y){
     for(size_t i=0;i<count;++i){auto o=configObject(c,x,y);o[31]=base64("PRLNP1 "+std::to_string(c.spawn)+" "+std::to_string(i)+" "+std::to_string(count)+" "+encoded.substr(i*500,500));out.push_back(o);}return out;
 }
 inline std::map<int,Config> readConfigObjects(std::vector<Object> const& objects){
-    std::map<int,Config> result;std::map<int,std::map<int,std::string>> parts;std::map<int,int> counts;
+    std::map<int,Config> result;std::map<int,std::map<int,std::string>> parts;std::map<int,int> counts;std::set<int> invalid;
     for(auto const& o:objects){if(!isConfigMetadata(o))continue;if(auto c=decodeConfig(o.at(31))){result[c->spawn]=*c;continue;}
         std::istringstream s(unbase64(o.at(31)));std::string tag,part;int spawn,index,count;
-        if(s>>tag>>spawn>>index>>count>>part&&tag=="PRLNP1"&&count>0&&count<10000&&index>=0&&index<count){parts[spawn][index]=part;counts[spawn]=count;}}
-    for(auto const& [spawn,items]:parts){if(items.size()!=size_t(counts[spawn]))continue;std::string joined;for(int i=0;i<counts[spawn];++i)joined+=items.at(i);if(auto c=decodeConfig(joined);c&&c->spawn==spawn)result[spawn]=*c;}return result;
+        if(s>>tag>>spawn>>index>>count>>part&&tag=="PRLNP1"&&spawn>0&&spawn<=maxGroup&&count>0&&count<10000&&index>=0&&index<count){
+            if(part.size()>500||(counts.contains(spawn)&&counts[spawn]!=count)||(parts[spawn].contains(index)&&parts[spawn][index]!=part)){invalid.insert(spawn);continue;}
+            parts[spawn][index]=part;counts[spawn]=count;}}
+    for(auto const& [spawn,items]:parts){if(invalid.contains(spawn)||items.size()!=size_t(counts[spawn]))continue;std::string joined;bool complete=true;
+        for(int i=0;i<counts[spawn];++i){auto piece=items.find(i);if(piece==items.end()){complete=false;break;}joined+=piece->second;}
+        if(complete)if(auto c=decodeConfig(joined);c&&c->spawn==spawn)result[spawn]=*c;}return result;
 }
 // Recover old truncated metadata using the actual trigger rows as the authority.
 inline std::optional<Config> recoverTruncatedConfig(Object const& metadata,std::vector<Object> entries){

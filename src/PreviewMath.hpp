@@ -4,6 +4,8 @@
 #include <cmath>
 #include <limits>
 #include <optional>
+#include <vector>
+#include <cstdint>
 
 namespace parralen::previewMath {
 // Native SliderThumb values divide position by (length * thumb scale).
@@ -30,6 +32,20 @@ struct Cluster {double anchor=0,distance=0;};
 inline double clusterWorldPosition(Cluster const& cluster){return cluster.anchor-cluster.distance;}
 inline double clusterPosition(Cluster const& cluster,double scale){return clusterWorldPosition(cluster)*scale;}
 struct CopyRange {int first=1,last=0;double stride=1,phase=0;};
+inline int boundedIndex(double value){return std::isfinite(value)?int(std::clamp(value,double(std::numeric_limits<int>::min()+1),double(std::numeric_limits<int>::max()-1))):0;}
+inline constexpr size_t maxPreviewItems=4096;
+// Preserve ordinary grids exactly. Sample dense grids evenly across both axes,
+// with a bounded number of cells and no overflowing loop counters.
+inline std::vector<std::array<int,2>> boundedCells(int first,int last,int firstRow,int lastRow,size_t budget){
+    std::vector<std::array<int,2>> result;if(!budget||last<first||lastRow<firstRow)return result;
+    uint64_t width=int64_t(last)-first+1,height=int64_t(lastRow)-firstRow+1;
+    uint64_t columns=width,rows=height;
+    if(width>budget/height){columns=std::min<uint64_t>(width,std::max<uint64_t>(1,uint64_t(std::sqrt(double(budget)*width/height))));rows=std::min<uint64_t>(height,std::max<uint64_t>(1,budget/columns));columns=std::min<uint64_t>(width,budget/rows);}
+    result.reserve(size_t(columns*rows));
+    auto sample=[](int start,uint64_t length,uint64_t index,uint64_t count){return int(int64_t(start)+(count==1?(length-1)/2:(length-1)*index/(count-1)));};
+    for(uint64_t row=0;row<rows;++row)for(uint64_t column=0;column<columns;++column)result.push_back({sample(first,width,column,columns),sample(firstRow,height,row,rows)});
+    return result;
+}
 inline CopyRange visibleCopies(double distance,double scale,double unit,double halfViewport,double pan,double halfExtent){
     double step=spacing*scale*unit;
     if(!std::isfinite(step)||step<=1e-12)return {};
@@ -38,8 +54,8 @@ inline CopyRange visibleCopies(double distance,double scale,double unit,double h
     double stride=std::max(1.,std::ceil(1/step));
     double phase=std::fmod(distance,spacing),projectedStep=step*stride;
     double shift=pan-phase*scale*unit;
-    return {int(std::ceil((-halfViewport-halfExtent-shift)/projectedStep)),
-        int(std::floor((halfViewport+halfExtent-shift)/projectedStep)),stride,phase};
+    return {boundedIndex(std::ceil((-halfViewport-halfExtent-shift)/projectedStep)),
+        boundedIndex(std::floor((halfViewport+halfExtent-shift)/projectedStep)),stride,phase};
 }
 inline double fitScale(double width,double height,double halfWidth,double halfHeight){
     return std::min({1.,std::max(1.,width-16)/(2*std::max(.001,halfWidth)),std::max(1.,height-16)/(2*std::max(.001,halfHeight))});

@@ -352,8 +352,10 @@ public:
         double extentX=c*(std::abs(transform.x)+std::abs(transform.skewX))+r*(std::abs(transform.y)+std::abs(transform.skewY));
         double extentY=r*(std::abs(transform.x)+std::abs(transform.skewX))+c*(std::abs(transform.y)+std::abs(transform.skewY));
         struct Item {int layer;double position;double vertical=0;};std::vector<Item> items;
+        const size_t layerBudget=std::max<size_t>(1,previewMath::maxPreviewItems/std::max<size_t>(1,shownValues.size()));
         // A continuous world-space lattice supplies as many clusters as each
-        // depth layer needs. Cull by warped bounds, never by a fixed count.
+        // depth layer needs. Extremely dense grids are sampled within a shared
+        // preview budget; this never changes generated level objects.
         for(int layer=int(shownValues.size())-1;layer>=0;--layer){
             if(state->cube&&!state->warp)break;
             double scale=shownValues[layer];
@@ -367,9 +369,9 @@ public:
             double yExtent=15*scale*extentY*renderedUnit;
             double rowStride=std::max(1.,std::ceil(1/(rowSpacing*scale*renderedUnit)));
             double rowStep=rowSpacing*scale*renderedUnit*rowStride;
-            int firstRow=int(std::ceil((-viewport.size.height/2-yExtent-yPan)/rowStep));
-            int lastRow=int(std::floor((viewport.size.height/2+yExtent-yPan)/rowStep));
-            for(int row=firstRow;row<=lastRow;++row)for(int copy=copies.first;copy<=copies.last;++copy)
+            int firstRow=previewMath::boundedIndex(std::ceil((-viewport.size.height/2-yExtent-yPan)/rowStep));
+            int lastRow=previewMath::boundedIndex(std::floor((viewport.size.height/2+yExtent-yPan)/rowStep));
+            for(auto [copy,row]:previewMath::boundedCells(copies.first,copies.last,firstRow,lastRow,layerBudget))
                 items.push_back({layer,previewMath::clusterPosition({copy*previewMath::spacing*copies.stride,copies.phase},scale),previewMath::clusterPosition({row*rowSpacing*rowStride,0},scale)});
         }
         if(!state->flipZ)std::reverse(items.begin(),items.end());
