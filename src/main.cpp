@@ -17,7 +17,7 @@ class $modify(ParralenEditorUI, EditorUI) {
         if(!button)return items;
         button->setID(lenziptools::parallenSelector);
         lenziptools::matchButton(button,minus);
-        lenziptools::setSelectorAppearance(button,!lenziptools::fontSelected(this));
+        lenziptools::registerSelector(this,lenziptools::parallenSelector,sprite);
         items->insertObject(button,index);
         return items;
     }

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(Parralen VERSION 0.3.35 LANGUAGES CXX C)
+project(Parralen VERSION 0.4.2 LANGUAGES CXX C)
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 option(PARRALEN_CORE_ONLY "Build generator tests without Geode" OFF)

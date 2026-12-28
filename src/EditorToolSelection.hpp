@@ -2,6 +2,7 @@
 #include <Geode/Geode.hpp>
 #include <Geode/binding/EditorUI.hpp>
 #include <Geode/binding/EditButtonBar.hpp>
+#include <Geode/ui/NineSlice.hpp>
 
 namespace lenziptools {
 using namespace geode::prelude;
@@ -22,24 +23,53 @@ inline bool parallenAvailable() { return Loader::get()->isModLoaded("bryce.parra
 inline bool fontSelected(EditorUI* ui) {
     if (!fontAvailable()) return false;
     if (!parallenAvailable()) return true;
-    if (auto* value = typeinfo_cast<CCString*>(ui->getUserObject(stateKey)))
+    if (auto* value = static_cast<CCString*>(ui->getUserObject(stateKey)))
         return std::string_view(value->getCString()) == "font";
     auto* mod = storage();
     return !mod || mod->getSavedValue<std::string>(saveKey, "font") != "parallen";
 }
-inline void setSelectorAppearance(CCNode* node, bool chosen) {
-    if (auto* item = typeinfo_cast<CCMenuItemSpriteExtra*>(node)) {
-        if (auto* sprite = typeinfo_cast<ButtonSprite*>(item->getNormalImage())) {
-            if (sprite->m_bgSprite) sprite->m_bgSprite->setColor(chosen ? ccColor3B{255,255,255} : ccColor3B{160,160,160});
-        }
+inline constexpr char fontToolbarRef[] = "lenzip.editor-tools/font-toolbar-ref";
+inline constexpr char fontBackgroundRef[] = "lenzip.editor-tools/font-background-ref";
+
+// Retain the original green ButtonSprite geometry. Changing the image at
+// runtime can resize the node and invalidate the native custom-tab grid.
+inline void setSelectorAppearance(ButtonSprite* sprite, bool chosen) {
+    if (sprite && sprite->m_bgSprite)
+        sprite->m_bgSprite->setColor(chosen ? ccColor3B{255,255,255} : ccColor3B{160,160,160});
+}
+inline void registerSelector(EditorUI* ui, char const* id, ButtonSprite* sprite) {
+    ui->setUserObject(id, sprite);
+    setSelectorAppearance(sprite, std::string_view(id) == fontSelector ? fontSelected(ui) : !fontSelected(ui));
+}
+inline void syncSelector(EditorUI* ui, char const* id, bool chosen) {
+    // Use the actual visible item when available, including the CCMenuItemExt
+    // subclass. Both mods construct its normal image as ButtonSprite.
+    if (auto* node = ui->getChildByIDRecursive(id)) {
+        auto* item = static_cast<CCMenuItemSpriteExtra*>(node);
+        setSelectorAppearance(static_cast<ButtonSprite*>(item->getNormalImage()), chosen);
     }
+    setSelectorAppearance(static_cast<ButtonSprite*>(ui->getUserObject(id)), chosen);
+}
+inline bool hasSelectedObjects(EditorUI* ui) {
+    return ui->m_selectedObject || (ui->m_selectedObjects && ui->m_selectedObjects->count() > 0);
+}
+inline void syncFontAction(EditorUI* ui, bool font) {
+    auto* button = static_cast<CCMenuItemSpriteExtra*>(ui->getUserObject(fontToolbarRef));
+    if (!button) return;
+    bool enabled = font && hasSelectedObjects(ui);
+    button->setVisible(font);
+    if (button->isEnabled() != enabled) button->setEnabled(enabled);
+    // Match the native movement tools: green when enabled, dim green when
+    // unavailable. Never replace or resize the button's image.
+    if (auto* bg = static_cast<NineSlice*>(button->getUserObject(fontBackgroundRef)))
+        bg->setColor(enabled ? ccColor3B{255,255,255} : ccColor3B{160,160,160});
 }
 inline void sync(EditorUI* ui) {
     bool font = fontSelected(ui);
-    if (auto* n = ui->getChildByIDRecursive(fontToolbar)) n->setVisible(font);
+    syncFontAction(ui, font);
     if (auto* n = ui->getChildByIDRecursive(parallenToolbar)) n->setVisible(!font);
-    setSelectorAppearance(ui->getChildByIDRecursive(fontSelector), font);
-    setSelectorAppearance(ui->getChildByIDRecursive(parallenSelector), !font);
+    syncSelector(ui, fontSelector, font);
+    syncSelector(ui, parallenSelector, !font);
 }
 inline void select(EditorUI* ui, bool font) {
     if ((font && !fontAvailable()) || (!font && !parallenAvailable())) return;
