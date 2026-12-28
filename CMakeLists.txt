@@ -15,10 +15,13 @@ endif()
 if(NOT DEFINED ENV{GEODE_SDK})
   message(FATAL_ERROR "Set GEODE_SDK to the Geode v6.0.0-alpha.1 SDK directory")
 endif()
-add_subdirectory($ENV{GEODE_SDK} ${CMAKE_BINARY_DIR}/geode)
+if(NOT TARGET geode-sdk)
+  add_subdirectory($ENV{GEODE_SDK} ${CMAKE_BINARY_DIR}/geode)
+endif()
 add_library(Parralen SHARED src/main.cpp)
 target_compile_definitions(Parralen PRIVATE GEODE_MOD_ID="bryce.parralen")
 setup_geode_mod(Parralen DONT_INSTALL)
+
 
 
 

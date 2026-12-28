@@ -1,12 +1,12 @@
 {
-  "geode": "6.0.0",
+  "geode": "6.1.0",
   "gd": {
     "win": "2.2091",
     "android": "2.2091"
   },
   "id": "bryce.parralen",
   "name": "Parallen",
-  "version": "v0.3.99",
+  "version": "v0.4.0",
   "developer": "LenZiP",
   "description": "Build and animate Area Scale parallax rigs in the editor."
 }

@@ -2,22 +2,31 @@
 #include <Geode/modify/EditorUI.hpp>
 #include <Geode/binding/EditButtonBar.hpp>
 #include "Selection.hpp"
+#include "EditorToolSelection.hpp"
 using namespace geode::prelude;
 
 class $modify(ParralenEditorUI, EditorUI) {
-    static CCNode* findWarp(CCNode* node, CCSpriteFrame* frame) {
-        if(auto sprite=typeinfo_cast<CCSprite*>(node);sprite&&sprite->isFrameDisplayed(frame))return node;
-        for(auto child:CCArrayExt<CCNode*>(node->getChildren()))if(auto found=findWarp(child,frame))return found;
-        return nullptr;
+    CCArray* createCustomItems(){
+        auto* items=EditorUI::createCustomItems();
+        auto index=lenziptools::insertAfterMinus(this,items,true);
+        if(index==UINT_MAX||lenziptools::hasSelector(items,lenziptools::parallenSelector))return items;
+        auto* minus=typeinfo_cast<CCMenuItemSpriteExtra*>(m_customTabControls->objectAtIndex(3));
+        auto* sprite=lenziptools::squareSprite(minus,"P");
+        if(!sprite)return items;
+        auto* button=CCMenuItemExt::createSpriteExtra(sprite,[this](auto){lenziptools::select(this,false);});
+        if(!button)return items;
+        button->setID(lenziptools::parallenSelector);
+        lenziptools::matchButton(button,minus);
+        lenziptools::setSelectorAppearance(button,!lenziptools::fontSelected(this));
+        items->insertObject(button,index);
+        return items;
     }
     void addParralenButton() {
+        auto* warp=lenziptools::warpButton(this);
+        if(!warp||!warp->getParent())return;
+        auto* parent=warp->getParent();
+        if(parent->getChildByID(lenziptools::parallenToolbar)){lenziptools::sync(this);return;}
         auto frame=CCSpriteFrameCache::sharedSpriteFrameCache()->spriteFrameByName("edit_warpBtn_001.png");
-        CCNode* warp=frame?findWarp(this,frame):nullptr;
-        while(warp&&!typeinfo_cast<CCMenuItem*>(warp))warp=warp->getParent();
-        if(!warp){log::warn("Parallen: Warp control is not built yet");return;}
-        auto parent=typeinfo_cast<CCMenu*>(warp->getParent());
-        if(!parent){log::error("Parallen: Warp control has no menu parent");return;}
-        if(parent->getChildByID("parralen-button"))return;
         auto size=warp->getContentSize();
         auto sprite=CCNode::create();sprite->setContentSize(size);
         auto background=NineSlice::create("GJ_button_01.png");background->setContentSize(size);background->setPosition(size/2);sprite->addChild(background);
@@ -27,23 +36,13 @@ class $modify(ParralenEditorUI, EditorUI) {
                 if(auto p=parralen::SetupWindow::create(this))p->show();
             }else if(auto p=parralen::StartWindow::create(this))p->show();
         });
-        item->setID("parralen-button");item->setScale(warp->getScale());
-        // SpriteExtra restores m_baseScale on release. Keep it in sync with the
-        // toolbar scale so clicking never grows or shifts the button's hit area.
-        item->m_baseScale=warp->getScale();
-        if(auto native=typeinfo_cast<CCMenuItemSpriteExtra*>(warp)){
-            item->m_scaleMultiplier=native->m_scaleMultiplier;
-            item->m_animationEnabled=native->m_animationEnabled;
-        }
-        float step=warp->getScaledContentSize().width+3.f;
-        for(auto n:CCArrayExt<CCNode*>(parent->getChildren())){
-            if(std::abs(n->getPositionY()-warp->getPositionY())<1&&n!=warp){
-                float distance=warp->getPositionX()-n->getPositionX();if(distance>0&&distance<step+15)step=distance;
-            }
-        }
-        item->setPosition(warp->getPosition()+CCPoint{step,0});parent->addChild(item);
-        log::info("Parallen: attached beside the actual Warp control at {}, {}",item->getPositionX(),item->getPositionY());
+        item->setID(lenziptools::parallenToolbar);
+        lenziptools::matchButton(item,warp);
+        item->setPosition(lenziptools::toolbarSlot(warp));
+        parent->addChild(item);
+        lenziptools::sync(this);
     }
+    void toggleMode(CCObject* sender){EditorUI::toggleMode(sender);lenziptools::sync(this);}
     bool init(LevelEditorLayer* layer) {
         if(!EditorUI::init(layer))return false;
         static bool probed=false;
@@ -76,6 +75,7 @@ class $modify(ParralenEditorUI, EditorUI) {
         }
     }
     void toggleEditObjectButton(){EditorUI::toggleEditObjectButton();enableParralenEditSpecial();}
-    void updateButtons(){EditorUI::updateButtons();enableParralenEditSpecial();}
+    void updateButtons(){EditorUI::updateButtons();enableParralenEditSpecial();lenziptools::sync(this);}
 };
+
 
