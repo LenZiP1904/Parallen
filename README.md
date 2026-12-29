@@ -48,7 +48,7 @@ Curve axes now follow the currently displayed scale range, including during play
 
 ## Revision 39 / v0.3.26
 
-Preview Zoom now uses native editor limits 0.1�10 and direct editor world-to-screen scale. Legacy relative-fit zoom is migrated; Alt-wheel updates the same Preview Zoom value. Cog/Edit Special setup retains Warp, while regular Edit retains Play Animation. The toolbar no longer opens selected setup markers, and native Edit Special is re-enabled for parallax cogs.
+Preview Zoom now uses native editor limits 0.1?10 and direct editor world-to-screen scale. Legacy relative-fit zoom is migrated; Alt-wheel updates the same Preview Zoom value. Cog/Edit Special setup retains Warp, while regular Edit retains Play Animation. The toolbar no longer opens selected setup markers, and native Edit Special is re-enabled for parallax cogs.
 
 Colour header cells use the same rounded geometry and dimensions as particle cells, with uniform first-row spacing. Factory reset has one descending diagonal; selected-particle green outline is removed. Scroll switches between double arrows and Pause at full opacity. Easing cog is smaller beside the heading. Generate/Apply uses an unscaled native border and gold text.
 
@@ -58,7 +58,7 @@ Playback elapsed time uses actual frame time, with stable graph bounds encompass
 
 ## Revision 38 / v0.3.25
 
-Generated particles and factory squares now include the preview's horizontal/vertical warp scale. Distance Between has a linked logarithmic 1�1000 slider; typed values remain available. Preview Zoom is 1�100 and X exits the window.
+Generated particles and factory squares now include the preview's horizontal/vertical warp scale. Distance Between has a linked logarithmic 1?1000 slider; typed values remain available. Preview Zoom is 1?100 and X exits the window.
 
 New/Edit expanded Preview controls swap Grid and Warp positions. Edit replaces Warp with a one-shot Play Animation button, also at the same position in expanded Curve. Preview, Curve and List Scale values share the same animated transition. The Play Animation glyph stays a triangle; scrolling and the compact playback control use a quick double-arrow placeholder.
 
@@ -72,7 +72,7 @@ Default preview Z stacking is reversed, with Flip Z Order in settings. Generated
 
 ## Revision 36 / v0.3.23
 
-Preview Zoom supports 0�100 with separate Editor Camera limits. Zero zoom hides the scene safely. Colour header cells use solid colour layers rather than tinting a black texture. Preview grid opacity is 5%.
+Preview Zoom supports 0?100 with separate Editor Camera limits. Zero zoom hides the scene safely. Colour header cells use solid colour layers rather than tinting a black texture. Preview grid opacity is 5%.
 
 Vertical scrolling row spacing is halved. Stopping Scroll preserves the nearest cluster, then smoothly centres it. Expanded footer controls use an even 40-unit pitch. Compact Curve Reset aligns with the window top. Generate/Apply is 1.5 times larger, between Settings and a reserved X button. The X has no assigned action yet.
 
@@ -96,7 +96,7 @@ Local Windows mod for Geometry Dash 2.2091 and Geode 6.0.0-alpha.1.
 
 Open the Edit tab and press Parallen beside Warp. New Parallax creates a full rig; Edit Parallax creates separate Edit Area Scale triggers referencing an existing rig's Effect IDs, with a fresh activation group.
 
-## Revision 33 — Version 0.3.20
+## Revision 33 - Version 0.3.20
 
 - Icon artwork now loads as ordinary transparent PNG sprites embedded in the DLL. Removed the custom DrawNode subclass and all direct native icon vertex-buffer writes involved in the ray artifacts. Shapes/outlines match the approved drawings; native sprite opacity handles dimmed controls.
 - Removed the 1.00 snap buttons and callback in both Curve layouts. Removed both grid visibility controls/preferences from the UI; grids remain visible regardless of previously saved visibility flags. Legacy serialized snap fields are retained only for compatibility.
@@ -107,7 +107,7 @@ Open the Edit tab and press Parallen beside Warp. New Parallax creates a full ri
 - Focal Length's automatic projection range is capped at a largest scale of 50. The strongest endpoint determines a minimum focal gap of `max(0.3, nearDepth / 49)`; logarithmic interpolation retains the ordinary factory natural-perspective setting. Bend applies a normalized power across the endpoint interval instead of scaling those endpoints.
 - Existing rig values and explicit manual scale overrides are preserved on reopen and unrelated edits. Focal Length replaces automatic samples (including old automatic endpoint pins); Curve Bend preserves the current endpoints while replacing automatic intermediate samples. Explicit manual overrides are not silently clamped.
 
-## Previous Revision 32 — Version 0.3.19
+## Previous Revision 32 - Version 0.3.19
 
 - Replaced the copied level-object icon compositions with direct vector drawings matching the latest reference: split outward triangles, inward collapse triangles, ten-tooth gear, plain-white reset arrow, warp handles, eye/pencil zoom modes, plus, minus, hash, triangle Play, Pause bars and opposing Switch arrows. Shared outlines and optical sizing balance their visual weight; holes remain transparent. Add Above/Below retain native green arrows with the redrawn plus.
 - Fixed the actual button offset: replacing a scaled normal image had restored the unscaled content bounds. Icon buttons now explicitly use the image's scaled size for their hit box, centred item/image anchors and a centred image position. This also applies when toggling icons.
@@ -116,7 +116,7 @@ Open the Edit tab and press Parallen beside Warp. New Parallax creates a full ri
 - Preview grid thickness is restored to its pre-Revision-31 value and opacity is 25%. The 15-unit offset and background-dependent black/white contrast remain.
 - A standalone icon-artwork preview is exported from the same contours used by the mod (`dist/icon-preview-r32.png`). Core tests verify filled-contour triangulation and canvas bounds, alongside existing generator/preview regressions. This artwork preview is not an in-game layout screenshot.
 
-## Previous Revision 31 — Version 0.3.18
+## Previous Revision 31 - Version 0.3.18
 
 - Copied the saved Parallen Test icon constructions into native UI nodes, preserving their component objects, colors, per-axis transforms and draw order. Expand, settings, warp, reset, Play (triangle), Grid (hash), Switch (two-way arrows), plus and minus now replace the assigned blank buttons. Fit uses the eye construction; Editor Zoom uses the pencil construction. Add Above/Below combine the native green arrows with the copied plus. Collapse uses the copied back arrow; the one-time snap uses a white 1.00 label. Reserved actions remain blank.
 - Reset arrows use a private, shader-free texture conversion to make their fill solid white while preserving the black outline and transparency. Shared game atlases are not modified.
@@ -127,7 +127,7 @@ Open the Edit tab and press Parallen beside Warp. New Parallax creates a full ri
 - Expanded Curve sliders have an identical outer scale (matching groove thickness and thumb size), independent native track lengths, and centres halfway between graph/window boundaries. The vertical slider uses native vertical touch handling.
 - Build/test results and capture limitations are recorded in VALIDATION.md. The saved test level was read for reference; no level objects were changed.
 
-## Previous Revision 30 — Version 0.3.17
+## Previous Revision 30 - Version 0.3.17
 
 - New perspective layer model: Layers Above (larger), Layers Below (smaller), Distance Between, and a central 1.000 reference. Factory defaults are 5 above, 5 below and 30-unit depth spacing. Legacy rigs retain their original scales when reopened; adjusting the curve replaces automatic imported samples, while explicit manual scale edits remain overrides.
 - Expanded Curve shares Preview's expanded rectangle and switches in place. Preview occupies the right-hand window while Curve is expanded. Focal Length is a vertical slider; Curve Bend is horizontal. Numbers appear on the top/right in expanded mode and hide when compact. White original points, orange inserted points, green unit points and selection outlines replace the old draggable curve handle.
@@ -150,7 +150,7 @@ This is a Parallen projection parameter, not a recovered physical GD camera dist
 
 Factory `u = 1/3`, `v = 0.5` gives natural perspective; the centre remains 1.000. Inserted samples interpolate the original interval rather than moving its endpoints. Explicitly edited scales override their samples. Camera Zoom and navigation zoom are separate scene transforms.
 
-## Previous Revision 29 — Version 0.3.16
+## Previous Revision 29 - Version 0.3.16
 
 - Removed the three-cluster limit and whole-cluster recycling. The shared world-space lattice supplies every visible repetition at each layer's depth, with 450-unit base spacing and right-to-left motion. Warped extents and pan determine visible copy ranges; modulo phase keeps motion continuous across loop boundaries. Only unresolved subpixel repetition density is thinned to one sample per pixel.
 - Fit mode disables Camera Zoom's slider and text entry, greys its label/value/background, and dims its track and thumb. In-game mode restores the controls and their saved camera value.
@@ -158,14 +158,14 @@ Factory `u = 1/3`, `v = 0.5` gives natural perspective; the centre remains 1.000
 - Collapsing EPW switches Warp off and hides its handles, preserving the transform and resuming the saved scrolling state.
 - Generator/preview checks cover copy ranges exceeding three clusters and phase-wrap continuity for fractional scales. Native build/link and tests passed; live visual verification remains pending.
 
-## Previous Revision 28 — Version 0.3.15
+## Previous Revision 28 - Version 0.3.15
 
 - Reference animation now travels right to left. Each cluster has one moving world position; each layer projects `(anchor - travel) * scale`. Its layers align when that world position crosses the preview centre, then fan out with depth. Both movement and the initial 450-unit world spacing use the same layer scaling.
 - Exactly three clusters remain allocated. Recycling now waits until every layer has cleared the left edge, then restarts the whole cluster beyond the right edge for every layer, at least 450 world units beyond the rightmost other cluster. This avoids small layers popping into the middle when a slow layer delays recycling. No visible individual layer resets.
 - Zoom to Fit uses only the centred resting shape. Pan, cluster positions, scrolling travel, Play/Warp stream activation and intermediate Edit playback scales do not enter fit bounds. Current configured resting scales, shape warp, Camera Zoom and viewport dimensions determine the fit multiplier.
 - Reference reviewed from Video Project 4.mp4 by sampling its visible gameplay section. Build/link and generator/preview checks passed; the mod itself has not been visually verified in-game.
 
-## Previous Revision 27 — Version 0.3.14
+## Previous Revision 27 - Version 0.3.14
 
 - New leftmost blank green toggle switches Zoom to Fit (default, full opacity) and In-game Zoom (dim). Camera Zoom remains a separate value; fit applies one uniform display multiplier to sizes, camera offsets and cluster positions around PW's centre.
 - Fit includes the layers' warped extents, pan and initial three-cluster footprint with eight-unit margins. It never enlarges beyond the in-game reference. Animated travel is excluded from fit bounds so the view does not continuously zoom out and prevent recycling.
@@ -174,12 +174,12 @@ Factory `u = 1/3`, `v = 0.5` gives natural perspective; the centre remains 1.000
 - Both modes and layouts share the same fit toggle and cluster state. Warp pauses cluster travel and shows one editable cluster; leaving Warp restores the stream.
 - Build/link and generator/preview checks pass. Live visual verification remains pending.
 
-## Previous Revision 26 — Version 0.3.13
+## Previous Revision 26 - Version 0.3.13
 
 - Animated preview duplicates are 450 units apart in both layouts. Copy placement, viewport coverage and per-layer wrapping use the same spacing constant.
 - Release build/link and generator/preview checks passed; live visual verification remains pending.
 
-## Previous Revision 25 — Version 0.3.12
+## Previous Revision 25 - Version 0.3.12
 
 - Expanded PW is now a layout of the existing SetupWindow, not a second popup. One PreviewView node renders both compact and expanded PW; switching instantly changes its viewport and shows/hides the relevant controls. Original Edit-only hidden controls remain hidden when collapsing.
 - Shape, warp, zoom, pan, playback flag and stream travel share one state and one update path. Compact PW uses the same editor-cube size reference, centre-pivot camera projection and particle renderer as expanded PW, without the previous fit-to-max normalization. The smaller view crops the same scene rather than rescaling it.
@@ -189,13 +189,13 @@ Factory `u = 1/3`, `v = 0.5` gives natural perspective; the centre remains 1.000
 - Hidden inputs, sliders and scroll areas are disabled until their layout is shown again. The existing compact Reset/Play, Curve Reset and snap controls retain their functionality.
 - Release build/link and generator/preview checks pass. Live UI verification remains pending.
 
-## Previous Revision 24 — Version 0.3.11
+## Previous Revision 24 - Version 0.3.11
 
 - Camera Zoom uses PW's centre as its fixed pivot. Object sizes, panned layer positions and scrolling copy offsets scale together about that centre. Removed the corner-dependent displacement introduced in Revision 23.
 - Centred layers stay centred at every zoom. Scale 1 at zoom 1 retains the default editor-cube size reference.
-- Projection checks cover positive/negative pan and zoom 0.40–3.00, including centred-layer invariance. Live visual verification remains pending.
+- Projection checks cover positive/negative pan and zoom 0.40-3.00, including centred-layer invariance. Live visual verification remains pending.
 
-## Previous Revision 23 — Version 0.3.10
+## Previous Revision 23 - Version 0.3.10
 
 - Fixed missing particle cells: the picker menu now has explicit full-content bounds and a bottom-left anchor, so GenericContentLayer does not cull it when scrolled to the top. Added a visible selection outline and touch stealing for drag scrolling.
 - PW expands and collapses with a 0.24-second eased rectangle transition, independent of GD's Fast Menus setting. Closing during expansion starts from the current rectangle. A blank collapse button is directly right of Play/Scroll.
@@ -205,11 +205,11 @@ Factory `u = 1/3`, `v = 0.5` gives natural perspective; the centre remains 1.000
 - Retained outlined squares until a particle is selected. Selected particles draw back layers first in both views, keeping smaller opaque shapes visible.
 - Release compilation/linking and generator/preview-math CTest pass. Live UI capture failed twice; visual/native-camera verification remains pending.
 
-## Previous Revision 22 — Version 0.3.9
+## Previous Revision 22 - Version 0.3.9
 
 - The previously spare Preview button opens an expanded preview. Closing it restores the compact layout and its Z/GID/Scale table. Preview selections and warping remain available when reopening the expanded view.
 - Expanded LW contains an evenly spaced, vertically scrolling four-column picker using the native particle atlas and available editor palette entries. Selected shapes also appear in compact PW.
-- Zoom Value has a linked slider and input (0.40–3.00, default 1.00). At 1.00, scale 1 uses a 30-unit cube at default editor zoom (0.75), cancelling popup scaling. Other layers use the same reference.
+- Zoom Value has a linked slider and input (0.40-3.00, default 1.00). At 1.00, scale 1 uses a 30-unit cube at default editor zoom (0.75), cancelling popup scaling. Other layers use the same reference.
 - Matching round green Warp and Scroll controls, without speed/spacing captions. Warp uses native editor square/crossbar handle artwork at eight outer positions, with centre-based scale/skew and no centre handle. The reference gizmo has a minimum usable size at low zoom.
 - Scroll moves repeated preview sets left to right at 311.58 editor units/second, 150 units between centres. Dragging during scrolling affects the vertical camera offset only. Warp disables panning and pauses the stream phase; leaving Warp resumes it with the transformed shape and preserved vertical offset.
 - Large rigs use at most 250 representative layers in expanded PW; generated level objects are unchanged. The stream keeps enough copies to span PW with offscreen overlap rather than allocating based on potentially enormous layer scales.

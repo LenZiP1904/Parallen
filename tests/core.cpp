@@ -25,6 +25,14 @@ int main(int argc, char** argv){
             require(parse("1,211;1,999;").at(1)=="211",
                 "Object parsing must stop at the object terminator");
         }
+        {
+            std::set<int> occupied;
+            collectReferencedGroups(parse("1,3008,51,2,71,3,225,4,95,5,57,6.7.0.10000.invalid,274,+8.-9.2147483648.-10000;"),occupied);
+            require(occupied==std::set<int>{2,3,4,5,6,7,8,9},"Occupied group collection lost references or included invalid IDs");
+            std::vector<Object> samples{parse("1,1,57,10.20;"),parse("1,1,57,20.30;"),parse("1,1,274,-40;")};
+            std::set<int> all,remaining;for(size_t i=0;i<samples.size();++i){collectReferencedGroups(samples[i],all);if(i!=0)collectReferencedGroups(samples[i],remaining);}
+            require(all==std::set<int>{10,20,30,40}&&remaining==std::set<int>{20,30,40},"Replacement must keep group IDs shared by other objects");
+        }
         if (argc > 1 && std::string_view(argv[1]) == "--parse-only") { std::cout << "Parsing regression checks passed\n"; return 0; }
         {
             std::vector<Object> broken{{{1,"914"},{31,base64("PRLNP1 9999 2 3 AA")}},{{1,"914"},{31,base64("PRLNP1 9999 1 2 BB")}}};

@@ -23,53 +23,48 @@ inline bool parallenAvailable() { return Loader::get()->isModLoaded("bryce.parra
 inline bool fontSelected(EditorUI* ui) {
     if (!fontAvailable()) return false;
     if (!parallenAvailable()) return true;
-    if (auto* value = static_cast<CCString*>(ui->getUserObject(stateKey)))
-        return std::string_view(value->getCString()) == "font";
+    if (auto* value = typeinfo_cast<CCString*>(ui->getUserObject(stateKey)))
+        if (auto* text = value->getCString()) return std::string_view(text) == "font";
     auto* mod = storage();
     return !mod || mod->getSavedValue<std::string>(saveKey, "font") != "parallen";
 }
-inline constexpr char fontToolbarRef[] = "lenzip.editor-tools/font-toolbar-ref";
-inline constexpr char fontBackgroundRef[] = "lenzip.editor-tools/font-background-ref";
 
-// Retain the original green ButtonSprite geometry. Changing the image at
-// runtime can resize the node and invalidate the native custom-tab grid.
-inline void setSelectorAppearance(ButtonSprite* sprite, bool chosen) {
-    if (sprite && sprite->m_bgSprite)
-        sprite->m_bgSprite->setColor(chosen ? ccColor3B{255,255,255} : ccColor3B{160,160,160});
-}
-inline void registerSelector(EditorUI* ui, char const* id, ButtonSprite* sprite) {
-    ui->setUserObject(id, sprite);
-    setSelectorAppearance(sprite, std::string_view(id) == fontSelector ? fontSelected(ui) : !fontSelected(ui));
-}
-inline void syncSelector(EditorUI* ui, char const* id, bool chosen) {
-    // Use the actual visible item when available, including the CCMenuItemExt
-    // subclass. Both mods construct its normal image as ButtonSprite.
-    if (auto* node = ui->getChildByIDRecursive(id)) {
-        auto* item = static_cast<CCMenuItemSpriteExtra*>(node);
-        setSelectorAppearance(static_cast<ButtonSprite*>(item->getNormalImage()), chosen);
-    }
-    setSelectorAppearance(static_cast<ButtonSprite*>(ui->getUserObject(id)), chosen);
-}
+inline constexpr char fontLabelTopId[] = "lenzip.editor-tools/font-label-top";
+inline constexpr char fontLabelBottomId[] = "lenzip.editor-tools/font-label-bottom";
+inline constexpr char fontBackgroundId[] = "lenzip.editor-tools/font-background";
+
 inline bool hasSelectedObjects(EditorUI* ui) {
+    // Native selection arrays are not safe to inspect before entry or
+    // after the editor's scene has exited.
+    if (!ui || !ui->isRunning()) return false;
     return ui->m_selectedObject || (ui->m_selectedObjects && ui->m_selectedObjects->count() > 0);
 }
 inline void syncFontAction(EditorUI* ui, bool font) {
-    auto* button = static_cast<CCMenuItemSpriteExtra*>(ui->getUserObject(fontToolbarRef));
+    if (!ui) return;
+    auto* button = typeinfo_cast<CCMenuItemSpriteExtra*>(ui->getChildByIDRecursive(fontToolbar));
     if (!button) return;
-    bool enabled = font && hasSelectedObjects(ui);
+    bool selected=hasSelectedObjects(ui);
+    auto* image=button->getNormalImage();
+    auto* top=image?typeinfo_cast<CCLabelBMFont*>(image->getChildByID(fontLabelTopId)):nullptr;
+    auto* bottom=image?typeinfo_cast<CCLabelBMFont*>(image->getChildByID(fontLabelBottomId)):nullptr;
+    bool enabled = font && (selected || (top&&bottom));
+    if(top&&bottom){
+        auto color=selected?ccColor3B{255,255,255}:ccColor3B{100,190,255};
+        top->setColor(color);bottom->setColor(color);
+    }
     button->setVisible(font);
     if (button->isEnabled() != enabled) button->setEnabled(enabled);
-    // Match the native movement tools: green when enabled, dim green when
-    // unavailable. Never replace or resize the button's image.
-    if (auto* bg = static_cast<NineSlice*>(button->getUserObject(fontBackgroundRef)))
-        bg->setColor(enabled ? ccColor3B{255,255,255} : ccColor3B{160,160,160});
+    if (auto* image = button->getNormalImage())
+        if (auto* bg = typeinfo_cast<NineSlice*>(image->getChildByID(fontBackgroundId)))
+            bg->setColor(enabled ? ccColor3B{255,255,255} : ccColor3B{160,160,160});
 }
 inline void sync(EditorUI* ui) {
+    if (!ui) return;
     bool font = fontSelected(ui);
     syncFontAction(ui, font);
     if (auto* n = ui->getChildByIDRecursive(parallenToolbar)) n->setVisible(!font);
-    syncSelector(ui, fontSelector, font);
-    syncSelector(ui, parallenSelector, !font);
+
+
 }
 inline void select(EditorUI* ui, bool font) {
     if ((font && !fontAvailable()) || (!font && !parallenAvailable())) return;
@@ -104,23 +99,34 @@ inline CCPoint toolbarSlot(CCMenuItemSpriteExtra* warp) {
         }
     return warp->getPosition() + CCPoint{step, 0};
 }
-inline ButtonSprite* squareSprite(CCMenuItemSpriteExtra* reference, char const* caption) {
+inline ButtonSprite* squareSprite(CCMenuItemSpriteExtra* reference, char const* upper, char const* lower) {
     if (!reference || !reference->getNormalImage()) return nullptr;
     auto* image = reference->getNormalImage();
     auto size = image->getContentSize();
     if (size.width <= 0 || size.height <= 0) return nullptr;
-    auto* sprite = ButtonSprite::create(caption, int(std::round(size.width)),0,.8f,true,"goldFont.fnt","GJ_button_01.png",size.height);
+    auto* sprite = ButtonSprite::create("", int(std::round(size.width)),0,.8f,true,"goldFont.fnt","GJ_button_01.png",size.height);
     if (!sprite) return nullptr;
     sprite->setContentSize(size);
     if (sprite->m_bgSprite) {
+        sprite->m_bgSprite->setColor({255,255,255});
         sprite->m_bgSprite->setContentSize(size);
         sprite->m_bgSprite->setPosition(size/2.f);
     }
-    if (sprite->m_label) {
-        auto height = sprite->m_label->getContentHeight();
-        if (height > 0) sprite->m_label->setScale(size.height * .6f / height);
-        sprite->m_label->setPosition(size/2.f);
+    if(sprite->m_label)sprite->m_label->setVisible(false);
+    auto* top=CCLabelBMFont::create(upper,"bigFont.fnt");
+    auto* bottom=CCLabelBMFont::create(lower,"bigFont.fnt");
+    if(!top||!bottom)return nullptr;
+    float maxW=0,maxH=0;
+    for(auto word:{"CUST","FONT","PARA","LLEN"}){
+        auto* sample=CCLabelBMFont::create(word,"bigFont.fnt");
+        if(sample){maxW=std::max(maxW,sample->getContentWidth());maxH=std::max(maxH,sample->getContentHeight());}
     }
+    if(maxW<=0||maxH<=0)return nullptr;
+    float scale=std::min(size.width*.72f/maxW,size.height*.26f/maxH);
+    top->setScale(scale);bottom->setScale(scale);
+    top->setPosition({size.width*.5f,size.height*.64f});
+    bottom->setPosition({size.width*.5f,size.height*.36f});
+    sprite->addChild(top,2);sprite->addChild(bottom,2);
     sprite->setScaleX(image->getScaleX());
     sprite->setScaleY(image->getScaleY());
     return sprite;
@@ -148,3 +154,5 @@ inline bool hasSelector(CCArray* items, std::string_view id) {
     return false;
 }
 }
+
+

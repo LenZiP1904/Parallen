@@ -55,14 +55,6 @@ public:
     }
 };
 
-// The palette is already clipped by its parent stencil. Avoid the native
-// scroll layer's second scissor, which rounds the top edge independently.
-class PaletteScrollLayer final:public ScrollLayer{
-    explicit PaletteScrollLayer(CCSize size):ScrollLayer(CCRect{0,0,size.width,size.height},true,true){}
-public:
-    static PaletteScrollLayer* create(CCSize size){auto p=new PaletteScrollLayer(size);p->autorelease();return p;}
-    void visit()override{CCNode::visit();}
-};
 class PreviewView:public CCNode {
     std::function<void()> collapse;
     CCNode* host=nullptr;
@@ -176,6 +168,55 @@ class PreviewView:public CCNode {
         if(frames.empty())throw std::runtime_error("The native particle palette is unavailable.");
         if(std::find(frames.begin(),frames.end(),state->frame)==frames.end()){state->frame=frames.front();state->selected=false;}
     }
+    void ensurePalette(){
+        if(particleList)return;
+        auto started=std::chrono::steady_clock::now();
+        constexpr float cellSize=paletteCell,gap=paletteGap,pitch=cellSize+gap;
+        constexpr float headerBottom=276-gap-cellSize,listBottom=66+gap,listTop=headerBottom-gap,listHeight=listTop-listBottom;
+        // Keep the native ScrollLayer's one rectangular clip. A CCLayerColor
+        // stencil and bypassed visit() previously left the entire list invisible.
+        auto pickerClip=CCNode::create();this->addChild(pickerClip,5);
+        auto list=ScrollLayer::create(CCSize{143,listHeight});list->setAnchorPoint({0,0});particleList=list;
+        list->m_scrollLimitTop=0;list->m_scrollLimitBottom=0;list->m_peekLimitTop=0;list->m_peekLimitBottom=0;
+        list->setPosition({344,listBottom});pickerClip->addChild(list);
+        float height=std::max(listHeight,float((frames.size()+3)/4)*pitch-gap);list->m_contentLayer->setContentSize({143,height});
+        // GenericContentLayer culls direct children using their full bounds.
+        // A default screen-sized menu disappears when tall content scrolls up.
+        auto menu=CCMenu::create();menu->setAnchorPoint({0,0});menu->ignoreAnchorPointForPosition(false);
+        menu->setContentSize({143,height});menu->setPosition({0,0});list->m_contentLayer->addChild(menu);
+        for(size_t i=0;i<frames.size();++i){
+            auto cell=CCNode::create();cell->setContentSize({cellSize,cellSize});
+            auto background=CCDrawNode::create();roundedShape(background,{0,0,cellSize,cellSize},3,{.48f,.24f,.12f,1});cell->addChild(background);
+            auto highlight=CCDrawNode::create();roundedShape(highlight,{1,1,cellSize-2,cellSize-2},4,{0,0,0,0},{.4f,1,.2f,1},.7f);cell->addChild(highlight,2);highlights.push_back(highlight);
+            auto icon=CCSprite::createWithSpriteFrameName(frames[i].c_str());auto size=icon->getContentSize();icon->setScale(23/std::max(size.width,size.height));icon->setPosition({cellSize/2,cellSize/2});cell->addChild(icon);
+            auto choice=CCMenuItemExt::createSpriteExtra(cell,[this,i](auto){state->frame=frames[i];state->selected=true;state->cube=false;rebuild();});
+            choice->setPosition({gap+cellSize/2+float(i%4)*pitch,height-cellSize/2-float(i/4)*pitch});menu->addChild(choice);choices.push_back(choice);
+        }
+        auto header=CCMenu::create();header->setPosition({344,headerBottom});header->setContentSize({143,36});header->setAnchorPoint({0,0});header->ignoreAnchorPointForPosition(false);pickerClip->addChild(header,10);
+        for(int i=0;i<3;++i){auto cell=roundedCell(cellSize);cell->setContentSize({cellSize,cellSize});
+            auto swatch=CCDrawNode::create();cell->addChild(swatch);colorSwatches.push_back(swatch);
+
+            auto text=label(cell,i==0?"C1":i==1?"C2":"BG",cellSize/2,cellSize/2,.375f);axisFontFillOnly(text);text->setOpacity(89);colorLabels.push_back(text);
+            auto item=CCMenuItemExt::createSpriteExtra(cell,[this,i,swatch](auto){auto color=i==0?state->color1:i==1?state->color2:state->background;auto popup=ColorPickPopup::create(color);popup->setCallback([this,i,swatch](ccColor4B const& c){ccColor3B value{c.r,c.g,c.b};if(i==0)state->color1=value;else if(i==1)state->color2=value;else state->background=value;});popup->show();});item->setPosition({gap+cellSize/2+i*pitch,cellSize/2});header->addChild(item);
+        }
+        auto factory=roundedCell(cellSize);factory->setContentSize({cellSize,cellSize});auto factoryInk=CCDrawNode::create();
+        paletteFill(factoryInk,cellSize,{.48f,.24f,.12f,1});
+        factory->addChild(factoryInk);defaultIcon=CCDrawNode::create();roundedShape(defaultIcon,{3,3,cellSize-6,cellSize-6},3,{0,0,0,0},{.30f,.14f,.07f,1},1);defaultIcon->drawSegment({5,cellSize-5},{cellSize-5,5},.6f,{.30f,.14f,.07f,1});factory->addChild(defaultIcon);
+        auto image=new CCImage;std::vector<unsigned char> bytes(std::begin(cubeIcon::png),std::end(cubeIcon::png));bool decoded=image->initWithImageData(bytes.data(),int(bytes.size()),CCImage::kFmtPng);auto texture=new CCTexture2D;
+        if(decoded&&texture->initWithImage(image)){
+            int iw=image->getWidth(),ih=image->getHeight(),minX=iw,minY=ih,maxX=0,maxY=0;auto pixels=image->getData();
+            for(int y=0;y<ih;++y)for(int x=0;x<iw;++x)if(pixels[(y*iw+x)*4+3]>12){minX=std::min(minX,x);maxX=std::max(maxX,x);minY=std::min(minY,y);maxY=std::max(maxY,y);}
+            auto stencil=CCSprite::createWithTexture(texture);auto content=stencil->getContentSize();auto fit=previewMath::fitAlphaIcon(content.width,content.height,iw,ih,minX,minY,maxX,maxY,cellSize,3);stencil->setAnchorPoint({0,0});stencil->setScaleX(float(fit[0]));stencil->setScaleY(float(fit[1]));stencil->setPosition({float(fit[2]),float(fit[3])});
+            auto mask=CCClippingNode::create(stencil);mask->setContentSize({cellSize,cellSize});mask->setAnchorPoint({0,0});mask->setPosition({0,0});mask->setAlphaThreshold(.05f);auto ink=CCLayerColor::create({77,36,18,255},cellSize,cellSize);ink->setAnchorPoint({0,0});ink->setPosition({0,0});mask->addChild(ink);cubeModeIcon=mask;factory->addChild(mask);
+        }texture->release();image->release();
+        auto factoryChoice=CCMenuItemExt::createSpriteExtra(factory,[this](auto){state->cube=!state->cube;state->selected=false;rebuild();});
+        factoryChoice->setPosition({gap+cellSize/2+3*pitch,cellSize/2});header->addChild(factoryChoice);
+        list->setStealingTouches(true);list->setCancelTouchLimit(5);
+        list->scrollToTop();
+        log::info("Parallen expanded palette: {} frames, content {:.0f} x {:.0f}, menu visible {}",frames.size(),menu->getContentSize().width,menu->getContentSize().height,menu->isVisible());
+        expandedControls.push_back(pickerClip);
+        log::info("Parallen expanded palette build: {:.1f} ms",std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-started).count());
+    }
     bool setup(EditorUI* ui,CCNode* parent,std::shared_ptr<PreviewState> shared,std::vector<double> const& scales,std::function<void()> onCollapse,std::function<void()> onPlay){
         if(!CCNode::init()||scales.empty())return false;
         playAnimation=onPlay;if(playAnimation)shared->warp=false;setContentSize({500,316});host=parent;state=shared;collapse=std::move(onCollapse);setValues(scales);setRestingValues(scales);collectFrames(ui);
@@ -242,47 +283,7 @@ class PreviewView:public CCNode {
         gameplayButton=blankButton(controlsMenu,previewMath::expandedButtonX(1),34,[this]{if(!state->fit){state->gameplay=!state->gameplay;dragging=-1;}});
         speedButton=blankButton(controlsMenu,previewMath::expandedButtonX(3),34,[this]{if(state->scrolling&&!state->warp)state->speedIndex=(state->speedIndex+1)%5;});
         for(auto [node,text]:std::vector<std::pair<CCNode*,std::string>>{{fitButton,"Preview Zoom / Editor Camera"},{warpButton,playAnimation?"Play Animation":"Warp"},{scrollButton,"Side-scrolling preview"},{resetButton,"Reset view"},{collapseButton,"Collapse preview"},{zoomSlider,"Camera Zoom"}})node->setID("parralen-tip:"+text);
-        constexpr float cellSize=paletteCell,gap=paletteGap,pitch=cellSize+gap;
-        constexpr float headerBottom=276-gap-cellSize,listBottom=66+gap,listTop=headerBottom-gap,listHeight=listTop-listBottom;
-        auto pickerClip=roundedClip({344,66,143,210},6);this->addChild(pickerClip,5);
-        auto scrollStencil=CCLayerColor::create({255,255,255,255},143,listHeight);scrollStencil->setPosition({344,listBottom});auto scrollClip=CCClippingNode::create(scrollStencil);pickerClip->addChild(scrollClip);
-        auto list=PaletteScrollLayer::create({143,listHeight});list->setAnchorPoint({0,0});particleList=list;list->m_scrollLimitTop=0;list->m_scrollLimitBottom=0;list->m_peekLimitTop=0;list->m_peekLimitBottom=0;list->setPosition({344,listBottom});scrollClip->addChild(list);
-        float height=std::max(listHeight,float((frames.size()+3)/4)*pitch-gap);list->m_contentLayer->setContentSize({143,height});
-        // GenericContentLayer culls direct children using their full bounds.
-        // A default screen-sized menu disappears when tall content scrolls up.
-        auto menu=CCMenu::create();menu->setAnchorPoint({0,0});menu->ignoreAnchorPointForPosition(false);
-        menu->setContentSize({143,height});menu->setPosition({0,0});list->m_contentLayer->addChild(menu);
-        for(size_t i=0;i<frames.size();++i){
-            auto cell=roundedCell(cellSize);cell->setContentSize({cellSize,cellSize});
-            auto background=CCDrawNode::create();paletteFill(background,cellSize,{.48f,.24f,.12f,1});cell->addChild(background);
-            auto highlight=CCDrawNode::create();roundedShape(highlight,{1,1,cellSize-2,cellSize-2},4,{0,0,0,0},{.4f,1,.2f,1},.7f);cell->addChild(highlight,2);highlights.push_back(highlight);
-            auto icon=CCSprite::createWithSpriteFrameName(frames[i].c_str());auto size=icon->getContentSize();icon->setScale(23/std::max(size.width,size.height));icon->setPosition({cellSize/2,cellSize/2});cell->addChild(icon);
-            auto choice=CCMenuItemExt::createSpriteExtra(cell,[this,i](auto){state->frame=frames[i];state->selected=true;state->cube=false;rebuild();});
-            choice->setPosition({gap+cellSize/2+float(i%4)*pitch,height-cellSize/2-float(i/4)*pitch});menu->addChild(choice);choices.push_back(choice);
-        }
-        auto header=CCMenu::create();header->setPosition({344,headerBottom});header->setContentSize({143,36});header->setAnchorPoint({0,0});header->ignoreAnchorPointForPosition(false);pickerClip->addChild(header,10);
-        for(int i=0;i<3;++i){auto cell=roundedCell(cellSize);cell->setContentSize({cellSize,cellSize});
-            auto swatch=CCDrawNode::create();cell->addChild(swatch);colorSwatches.push_back(swatch);
-
-            auto text=label(cell,i==0?"C1":i==1?"C2":"BG",cellSize/2,cellSize/2,.375f);axisFontFillOnly(text);text->setOpacity(89);colorLabels.push_back(text);
-            auto item=CCMenuItemExt::createSpriteExtra(cell,[this,i,swatch](auto){auto color=i==0?state->color1:i==1?state->color2:state->background;auto popup=ColorPickPopup::create(color);popup->setCallback([this,i,swatch](ccColor4B const& c){ccColor3B value{c.r,c.g,c.b};if(i==0)state->color1=value;else if(i==1)state->color2=value;else state->background=value;});popup->show();});item->setPosition({gap+cellSize/2+i*pitch,cellSize/2});header->addChild(item);
-        }
-        auto factory=roundedCell(cellSize);factory->setContentSize({cellSize,cellSize});auto factoryInk=CCDrawNode::create();
-        paletteFill(factoryInk,cellSize,{.48f,.24f,.12f,1});
-        factory->addChild(factoryInk);defaultIcon=CCDrawNode::create();roundedShape(defaultIcon,{3,3,cellSize-6,cellSize-6},3,{0,0,0,0},{.30f,.14f,.07f,1},1);defaultIcon->drawSegment({5,cellSize-5},{cellSize-5,5},.6f,{.30f,.14f,.07f,1});factory->addChild(defaultIcon);
-        auto image=new CCImage;std::vector<unsigned char> bytes(std::begin(cubeIcon::png),std::end(cubeIcon::png));bool decoded=image->initWithImageData(bytes.data(),int(bytes.size()),CCImage::kFmtPng);auto texture=new CCTexture2D;
-        if(decoded&&texture->initWithImage(image)){
-            int iw=image->getWidth(),ih=image->getHeight(),minX=iw,minY=ih,maxX=0,maxY=0;auto pixels=image->getData();
-            for(int y=0;y<ih;++y)for(int x=0;x<iw;++x)if(pixels[(y*iw+x)*4+3]>12){minX=std::min(minX,x);maxX=std::max(maxX,x);minY=std::min(minY,y);maxY=std::max(maxY,y);}
-            auto stencil=CCSprite::createWithTexture(texture);auto content=stencil->getContentSize();auto fit=previewMath::fitAlphaIcon(content.width,content.height,iw,ih,minX,minY,maxX,maxY,cellSize,3);stencil->setAnchorPoint({0,0});stencil->setScaleX(float(fit[0]));stencil->setScaleY(float(fit[1]));stencil->setPosition({float(fit[2]),float(fit[3])});
-            auto mask=CCClippingNode::create(stencil);mask->setContentSize({cellSize,cellSize});mask->setAnchorPoint({0,0});mask->setPosition({0,0});mask->setAlphaThreshold(.05f);auto ink=CCLayerColor::create({77,36,18,255},cellSize,cellSize);ink->setAnchorPoint({0,0});ink->setPosition({0,0});mask->addChild(ink);cubeModeIcon=mask;factory->addChild(mask);
-        }texture->release();image->release();
-        auto factoryChoice=CCMenuItemExt::createSpriteExtra(factory,[this](auto){state->cube=!state->cube;state->selected=false;rebuild();});
-        factoryChoice->setPosition({gap+cellSize/2+3*pitch,cellSize/2});header->addChild(factoryChoice);
-        list->setStealingTouches(true);list->setCancelTouchLimit(5);
-        list->scrollToTop();
-        log::info("Parallen expanded palette: {} frames, content {:.0f} x {:.0f}, menu visible {}",frames.size(),menu->getContentSize().width,menu->getContentSize().height,menu->isVisible());
-        expandedControls={zoomTitle,zoomSlider,zoomInput,controlsMenu,pickerClip};
+        expandedControls={zoomTitle,zoomSlider,zoomInput,controlsMenu};
         setExpanded(false);return true;
     }
 public:
@@ -302,7 +303,7 @@ public:
         frameDrawing->clear();roundedShape(frameDrawing,viewport,7,{0,0,0,0},{130/255.f,64/255.f,32/255.f,1},1);
         if(expanded)roundedShape(background,picker,7,{161/255.f,88/255.f,44/255.f,1},{130/255.f,64/255.f,32/255.f,1},1);
         previewStencil->clear();roundedShape(previewStencil,viewport,7,{1,1,1,1});
-        if(particleList&&!particleList->m_touchDown){float bottom=particleList->getContentSize().height-particleList->m_contentLayer->getContentSize().height;float y=particleList->m_contentLayer->getPositionY();particleList->m_contentLayer->setPositionY(std::clamp(y,std::min(0.f,bottom),0.f));}
+        if(expanded&&particleList&&!particleList->m_touchDown){float bottom=particleList->getContentSize().height-particleList->m_contentLayer->getContentSize().height;float y=particleList->m_contentLayer->getPositionY();particleList->m_contentLayer->setPositionY(std::clamp(y,std::min(0.f,bottom),0.f));}
         if(resettingView){float decay=std::exp(-dt*10);state->navigationPan=state->navigationPan*decay;state->navigation=1+(state->navigation-1)*decay;if(state->view.getLength()<.01f&&state->navigationPan.getLength()<.01f&&std::abs(state->navigation-1)<.001f){state->view=state->target=state->navigationPan=CCPoint{0,0};state->navigation=1;resettingView=false;}}
         if(recentering){state->navigationPan=state->navigationPan*std::exp(-dt*12);if(state->navigationPan.getLength()<.001f){state->navigationPan=CCPoint{0,0};recentering=false;}}
         if(!state->warp)state->view=state->view+(state->target-state->view)*(1-std::exp(-dt*12));
@@ -313,8 +314,8 @@ public:
         speedButton->setEnabled(scrolling);toggleOpacity(speedButton,scrolling);
         gameplayButton->setEnabled(!state->fit);toggleOpacity(gameplayButton,!state->fit);
         toggleOpacity(gridButton,state->grid);toggleOpacity(fitButton,true);toggleOpacity(warpButton,playAnimation||state->warp);toggleOpacity(scrollButton,true);
-        for(size_t i=0;i<choices.size();++i){highlights[i]->setVisible(false);auto box=choices[i]->boundingBox();float y=box.origin.y+particleList->m_contentLayer->getPositionY();choices[i]->setVisible(y<particleList->getContentSize().height&&y+box.size.height>0);}
-        if(colorSwatches.size()==3)for(int i=0;i<3;++i){auto c=i==0?state->color1:i==1?state->color2:state->background;colorSwatches[i]->clear();paletteFill(colorSwatches[i],paletteCell,{c.r/255.f,c.g/255.f,c.b/255.f,1});GLubyte ink=previewMath::darkGrid(c.r,c.g,c.b)?0:255;colorLabels[i]->setColor({ink,ink,ink});}
+        if(expanded)for(size_t i=0;i<choices.size();++i){highlights[i]->setVisible(false);auto box=choices[i]->boundingBox();float y=box.origin.y+particleList->m_contentLayer->getPositionY();choices[i]->setVisible(y<particleList->getContentSize().height&&y+box.size.height>0);}
+        if(expanded&&colorSwatches.size()==3)for(int i=0;i<3;++i){auto c=i==0?state->color1:i==1?state->color2:state->background;colorSwatches[i]->clear();paletteFill(colorSwatches[i],paletteCell,{c.r/255.f,c.g/255.f,c.b/255.f,1});GLubyte ink=previewMath::darkGrid(c.r,c.g,c.b)?0:255;colorLabels[i]->setColor({ink,ink,ink});}
 
         if(defaultIcon)defaultIcon->setVisible(!state->cube);if(cubeModeIcon)cubeModeIcon->setVisible(state->cube);
         bool stream=state->scrolling&&!state->warp&&!state->cube;
@@ -471,14 +472,15 @@ public:
         else for(size_t i=0;i<scales.size();++i)sampledIndices.push_back(i);
         values.clear();for(auto index:sampledIndices)values.push_back(scales[index]);setVisibleLayers(fullVisibility);
     }
-    void setExpanded(bool value){
+    void setExpanded(bool value,bool showPalette=true){
+        if(value&&showPalette)ensurePalette();
         sidebar=false;
         expanded=value;dragging=-1;viewport=value?expandedViewport:compactViewport;
         if(!value)state->warp=false;
         for(auto control:expandedControls)control->setVisible(value);
         if(!value&&zoomInput->isFocused())zoomInput->unfocus();
         zoomControls();
-        particleList->setTouchEnabled(value);particleList->enableScrollWheel(value);update(0);
+        if(particleList){particleList->setTouchEnabled(value&&showPalette);particleList->enableScrollWheel(value&&showPalette);}update(0);
     }
     void setSidebar(bool value){sidebar=value;if(value){setExpanded(false);sidebar=true;viewport={343,65,145,212};}else viewport=expanded?expandedViewport:compactViewport;update(0);}
     void refreshControls(){syncZoom();zoomControls();rebuild();}

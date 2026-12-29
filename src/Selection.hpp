@@ -36,9 +36,9 @@ inline bool openSelectedParallax(EditorUI* ui){
         for(int i=0;i<(int)inv.rigs.size();++i)if(isRigMarker(data,inv.rigs[i].spawn)||isRigNumber(data,inv.rigs[i].spawn))bases.insert(i);
     }
     if(edits.size()>1){FLAlertLayer::create("Select one parallax","Select a marker for just one Edit Area Scale set.","OK")->show();return true;}
-    if(edits.size()==1){auto const& edit=inv.edits[*edits.begin()];if(auto p=SetupWindow::create(ui,edit,edit.parentIndex,editMarker,true))p->show();return true;}
+    if(edits.size()==1){auto const& edit=inv.edits[*edits.begin()];if(auto p=SetupWindow::create(ui,edit,edit.parentIndex,editMarker,true,&inv))p->show();return true;}
     if(bases.size()>1){FLAlertLayer::create("Select one parallax","Select a marker for just one rig.","OK")->show();return true;}
-    if(bases.size()==1){int index=*bases.begin();if(auto p=SetupWindow::create(ui,inv.rigs[index],index,nullptr,true))p->show();return true;}
+    if(bases.size()==1){int index=*bases.begin();if(auto p=SetupWindow::create(ui,inv.rigs[index],index,nullptr,true,&inv))p->show();return true;}
     if (!cogSelected) return false;
     FLAlertLayer::create("Parallax unavailable","The selected cog has no complete parallax data. Reopen the level or regenerate this set.","OK")->show();return true;
 }

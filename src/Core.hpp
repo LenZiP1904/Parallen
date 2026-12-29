@@ -53,6 +53,15 @@ inline int integer(Object const& o, int key, int fallback = 0) {
     if (it == o.end()) return fallback;
     return parseInteger(it->second).value_or(fallback);
 }
+// Keep direct references, memberships and signed parent groups occupied.
+inline void collectReferencedGroups(Object const& data,std::set<int>& used){
+    for(int key:{51,71,225,95}) {int id=integer(data,key);if(id>0&&id<=maxGroup)used.insert(id);}
+    for(int key:{57,274}){
+        auto it=data.find(key);if(it==data.end())continue;
+        std::istringstream stream(it->second);std::string group;
+        while(std::getline(stream,group,'.'))if(auto id=parseInteger(group,true);id&&*id>=-maxGroup&&*id<=maxGroup&&*id!=0)used.insert(std::abs(*id));
+    }
+}
 inline double real(Object const& o, int key, double fallback = 0) {
     auto it = o.find(key);
     if (it == o.end()) return fallback;

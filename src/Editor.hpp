@@ -1,5 +1,6 @@
 #pragma once
 #include "Core.hpp"
+#include <chrono>
 #include <Geode/Geode.hpp>
 #include <Geode/binding/EnterEffectObject.hpp>
 #include <Geode/binding/EditorUI.hpp>
@@ -26,6 +27,7 @@ struct Inventory {
     std::vector<Rig> edits;
 };
 inline Inventory inventory(LevelEditorLayer* layer,CCArray* ignored=nullptr) {
+    auto started=std::chrono::steady_clock::now();
     Inventory result;
     std::map<int,std::map<int,Object>> bySpawn;
     std::map<int,std::vector<Object>> editsBySpawn;
@@ -37,12 +39,7 @@ inline Inventory inventory(LevelEditorLayer* layer,CCArray* ignored=nullptr) {
         auto data=parse(obj->getSaveString(layer));
         if(isConfigMetadata(data))metadata.push_back(data);
         if(obj->m_objectID==rigMarkerID){auto groups=data.find(57);if(groups!=data.end()){std::istringstream stream(groups->second);std::string group;while(std::getline(stream,group,'.'))if(auto id=parseInteger(group,true))markerSpawns.insert(*id);}}
-        for(int key:{51,71,225,95}) {int id=integer(data,key);if(id>0&&id<=maxGroup)result.used.insert(id);}
-        for(int key:{57,274}) {
-            auto it=data.find(key);if(it==data.end())continue;
-            std::istringstream s(it->second);std::string g;
-            while(std::getline(s,g,'.')){if(auto id=parseInteger(g,true);id&&*id>=-maxGroup&&*id<=maxGroup&&*id!=0)result.used.insert(std::abs(*id));}
-        }
+        collectReferencedGroups(data,result.used);
         if(obj->m_objectID==1268)spawnPositions[integer(data,51)]={real(data,2),real(data,3)};
         if(obj->m_objectID==3013&&integer(data,355)==1){
             auto groups=data.find(57);if(groups!=data.end()){
@@ -91,6 +88,7 @@ inline Inventory inventory(LevelEditorLayer* layer,CCArray* ignored=nullptr) {
             }
         }
     }
+    log::debug("Parallen inventory: {} objects, {:.1f} ms",layer->m_objects->count(),std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-started).count());
     return result;
 }
 // Link directly in the level; the toolbar command can be disabled by UI state.

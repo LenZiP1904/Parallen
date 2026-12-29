@@ -236,6 +236,8 @@ class SetupWindow:public Popup{
     EditorUI* ui=nullptr;
     Config config;
     Config initialConfig;
+    // Only retained while constructing the popup; ordinary edits and final generation use fresh scans.
+    std::optional<Inventory> openingInventory;
     Config snappingDefaults=factoryConfig();
     void syncSnapDefaults(){snappingDefaults=factoryConfig();if(auto saved=decodeConfig(Mod::get()->getSavedValue<std::string>("user-defaults","")))snappingDefaults=*saved;PreviewState defaults(false);defaults.decode(Mod::get()->getSavedValue<std::string>("default-preview-state",snappingDefaults.previewState));expandedState->defaultPreviewZoom=defaults.previewZoom;expandedState->defaultCameraZoom=defaults.zoom;}
     bool replacing=false;
@@ -385,9 +387,10 @@ class SetupWindow:public Popup{
         }catch(std::exception const&e){FLAlertLayer::create("Cannot make room",e.what(),"OK")->show();}
     }
     bool listFocused()const{for(auto input:rowInputs)if(input->isFocused())return true;return false;}
-    void reserveHelpers(Config& candidate){
+    void reserveHelpers(Config& candidate,Inventory const* cached=nullptr){
         if(candidate.ids.empty())return;
-        auto inv=inventory(ui->m_editorLayer,replacing?previous.data():nullptr);std::set<int> reserved(candidate.ids.begin(),candidate.ids.end());reserved.insert(candidate.spawn);
+        std::optional<Inventory> fresh;if(!cached){fresh=inventory(ui->m_editorLayer,replacing?previous.data():nullptr);cached=&*fresh;}
+        auto const& inv=*cached;std::set<int> reserved(candidate.ids.begin(),candidate.ids.end());reserved.insert(candidate.spawn);
         int count=(candidate.layers+8)/9+3;
         auto free=[&](int first){if(first<1||first+count-1>maxGroup)return false;for(int id=first;id<first+count;++id)if(reserved.contains(id)||inv.used.contains(id))return false;return true;};
         if(candidate.helperStart&&free(candidate.helperStart))return;
@@ -395,9 +398,10 @@ class SetupWindow:public Popup{
         for(int id=1;id+count-1<=maxGroup;++id)if(free(id)){candidate.helperStart=id;return;}
         throw std::runtime_error("No room remains for the helper groups.");
     }
-    void reserveHelpers(){reserveHelpers(config);}
-    void checkConflicts(){
-        conflicts=invalidRows;auto inv=inventory(ui->m_editorLayer,replacing?previous.data():nullptr);std::map<int,int> count;
+    void reserveHelpers(){reserveHelpers(config,openingInventory?&*openingInventory:nullptr);}
+    void checkConflicts(Inventory const* cached=nullptr){
+        std::optional<Inventory> fresh;if(!cached){fresh=inventory(ui->m_editorLayer,replacing?previous.data():nullptr);cached=&*fresh;}
+        conflicts=invalidRows;auto const& inv=*cached;std::map<int,int> count;
         for(int id:config.ids)++count[id];
         std::set<int> existing;
         if(editing||replacing)for(int i=0;i<initialConfig.layers;++i)existing.insert(Layout(initialConfig).layer(i));
@@ -488,8 +492,11 @@ class SetupWindow:public Popup{
     void refresh(bool preserveInputs=false){
         if(focalSlider)focalSlider->setValue(float(focalStrengthSliderValue(config.focalStrength)));
         error.clear();
-        try{reserveHelpers();}catch(std::exception const&e){error=e.what();}
-        checkConflicts();
+        // Both checks need the same occupied groups: use one inventory, not two.
+        std::optional<Inventory> fresh;auto const* cached=openingInventory?&*openingInventory:nullptr;
+        if(!cached){fresh=inventory(ui->m_editorLayer,replacing?previous.data():nullptr);cached=&*fresh;}
+        try{reserveHelpers(config,cached);}catch(std::exception const&e){error=e.what();}
+        checkConflicts(cached);
         // Duplicate IDs are displayed and fixed in the table, rather than
         // preventing the rest of the editor from drawing.
         Config display=config;display.ids.clear();display.helperStart=0;display.start=1;display.spawn=9999;
@@ -548,13 +555,13 @@ class SetupWindow:public Popup{
         if(dragMode==1&&!values.empty()){double fraction=std::clamp(double((p.x-graph.origin.x)/graph.size.width),0.,1.);double position=std::lerp(config.positions.front(),config.positions.back(),fraction);selectedRow=0;for(int i=1;i<config.layers;++i)if(std::abs(config.positions[i]-position)<std::abs(config.positions[selectedRow]-position))selectedRow=i;}
     }
     void curveLayout(bool expanded){
-        if(expanded){previewLayout(true);curveExpanded=true;previewView->setSidebar(true);surface->setVisible(true);surface->setTouchEnabled(true);axisLabels->setVisible(true);graphPanel={14,65,312,212};graph={30,81,270,180};}
+        if(expanded){previewLayout(true,false);curveExpanded=true;previewView->setSidebar(true);surface->setVisible(true);surface->setTouchEnabled(true);axisLabels->setVisible(true);graphPanel={14,65,312,212};graph={30,81,270,180};}
         else{curveExpanded=false;graphPanel={14,14,145,125};graph={20,20,133,113};previewView->setSidebar(false);previewLayout(false);}
         auto stencil=CCDrawNode::create();roundedShape(stencil,graphPanel,7,{1,1,1,1});graphClipNode->setStencil(stencil);
         curveExpandedControls->setVisible(expanded);enableCurveOverlay(expanded);refresh();
         for(auto slider:{focalSlider})if(slider){slider->m_enabled=expanded;slider->getThumb()->setEnabled(expanded);slider->m_touchLogic->setTouchEnabled(expanded);}
     }
-    void previewLayout(bool expanded){
+    void previewLayout(bool expanded,bool palette=true){
         enableCurveOverlay(false);
         if(curveExpanded){curveExpanded=false;graphPanel={14,14,145,125};graph={20,20,133,113};auto stencil=CCDrawNode::create();roundedShape(stencil,graphPanel,7,{1,1,1,1});graphClipNode->setStencil(stencil);if(curveExpandedControls)curveExpandedControls->setVisible(false);previewView->setSidebar(false);}
         dragMode=0;
@@ -563,7 +570,7 @@ class SetupWindow:public Popup{
         for(auto [key,input]:inputs){if(expanded&&input->isFocused())input->unfocus();
             input->setEnabled(!expanded&&!(editing&&(key=="layers"||key=="start"||key=="above"||key=="below")));}
         for(auto [tag,slider]:sliders){bool enabled=!expanded&&slider->isVisible()&&(!editing||tag==4||tag==5||tag==6);slider->m_enabled=enabled;slider->getThumb()->setEnabled(enabled);slider->m_touchLogic->setTouchEnabled(enabled);}
-        previewView->setExpanded(expanded);
+        previewView->setExpanded(expanded,palette);
         if(focalSlider)for(auto slider:{focalSlider}){slider->m_enabled=false;slider->getThumb()->setEnabled(false);slider->m_touchLogic->setTouchEnabled(false);}
     }
     void generate(bool accepted=false){
@@ -617,18 +624,21 @@ class SetupWindow:public Popup{
     }
     double replacementX=0,replacementY=0;
     std::vector<double> previewBaseline;
-    bool setup(EditorUI* editor,std::optional<Rig> const& rig,int index,GameObject* selectedMarker,bool modifyExisting){
+    bool setup(EditorUI* editor,std::optional<Rig> const& rig,int index,GameObject* selectedMarker,bool modifyExisting,Inventory const* supplied){
         if(!Popup::init(500,316))return false;ui=editor;setupObjectMode=modifyExisting;editing=rig.has_value()&&(!modifyExisting||rig->editSet);rigIndex=index;
-        auto inv=inventory(ui->m_editorLayer);
+        auto started=std::chrono::steady_clock::now();
+        auto inv=supplied?*supplied:inventory(ui->m_editorLayer);
         if(rig){
             config=rig->config;original=rig->original;changed=false;rigSpawn=rig->spawn;replacing=modifyExisting||rig->editSet;
             previewBaseline=rig->editSet?rig->baseline:rig->original;
             if(replacing){
                 replacementX=rig->x;replacementY=rig->y;previous=CCArray::create();
+                openingInventory.emplace();
                 for(auto object:CCArrayExt<GameObject*>(ui->m_editorLayer->m_objects)){
                     auto saved=object->getSaveString(ui->m_editorLayer);
                     auto data=parse(saved);
                     if((rig->editSet?belongsToEditSet(data,config):belongsToBaseRig(data,config))||object==selectedMarker){previous->addObject(object);previousState[object]=saved;}
+                    else collectReferencedGroups(data,openingInventory->used);
                 }
             }else config.spawn=unusedSpawn(inv.used);
         }
@@ -648,6 +658,8 @@ class SetupWindow:public Popup{
         initializeRows(config);
         if(!rig){double floor=safeFocalMinimum(config);if(config.focal<floor){config.focal=floor;for(int i=0;i<config.layers;++i)if(!config.inserted[i]&&!config.manualScales[i])config.overrides[i]=0;}}
         if(rig){migratePerspective(config,original);for(int i=0;i<config.layers;++i)if(config.perspective&&!config.inserted[i]&&!config.manualScales[i])config.overrides[i]=0;config.snap=false;initialConfig=config;initialConfig.helperStart=Layout(rig->config).firstPoint;initialConfig.spawn=rig->spawn;}
+        // Replacement excludes its owned objects; new/edit setup can reuse the toolbar scan.
+        if(!openingInventory)openingInventory=inv;
         reserveHelpers();
         if(!rig)initialConfig=config;
         generateTests=Mod::get()->getSavedValue<bool>("default-generate-tests",true);labelAreaGroups=Mod::get()->getSavedValue<bool>("default-label-area-groups",true);initialLabelAreaGroups=labelAreaGroups;disableWarnings=Mod::get()->getSavedValue<bool>("default-disable-warnings",false);
@@ -836,6 +848,8 @@ class SetupWindow:public Popup{
         focalSlider->setID("parralen-tip:Focal Length");
         iconButton(m_buttonMenu,"GJ_infoIcon_001.png",18,298,1.f,[this]{showInfo();});
         std::function<void(CCNode*)> collectButtonIcons=[&](CCNode* node){if(node->getID().view().starts_with("parralen-tip:")){if(auto button=typeinfo_cast<CCMenuItemSpriteExtra*>(node)){auto glyph=glyphForTip(node->getID().view().substr(13));if(glyph!=ButtonIcon::None)putButtonIcon(button,buttonGlyph(glyph));}}for(auto child:CCArrayExt<CCNode*>(node->getChildren()))collectButtonIcons(child);};collectButtonIcons(m_mainLayer);
+        openingInventory.reset();
+        log::info("Parallen setup: {:.1f} ms (expanded palette deferred)",std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-started).count());
         scheduleUpdate();return true;
     }
     void cycleEase(int delta){easingIndex=(easingIndex+delta+19)%19;config.easing=easingIndex;easeLabel->setString(easeNames[easingIndex]);easeLabel->limitLabelWidth(79,.3f,.12f);playing=false;}
@@ -916,14 +930,14 @@ class SetupWindow:public Popup{
     }
 public:
     void onClose(CCObject* sender)override{Popup::onClose(sender);}
-    static SetupWindow* create(EditorUI* editor,std::optional<Rig> rig={},int index=0,GameObject* selectedMarker=nullptr,bool modifyExisting=false){
-        auto p=new SetupWindow;try{if(p->setup(editor,rig,index,selectedMarker,modifyExisting)){p->autorelease();return p;}}catch(std::exception const&e){FLAlertLayer::create("Parallen",e.what(),"OK")->show();}delete p;return nullptr;
+    static SetupWindow* create(EditorUI* editor,std::optional<Rig> rig={},int index=0,GameObject* selectedMarker=nullptr,bool modifyExisting=false,Inventory const* supplied=nullptr){
+        auto p=new SetupWindow;try{if(p->setup(editor,rig,index,selectedMarker,modifyExisting,supplied)){p->autorelease();return p;}}catch(std::exception const&e){FLAlertLayer::create("Parallen",e.what(),"OK")->show();}delete p;return nullptr;
     }
 };
 class StartWindow:public Popup{
     EditorUI* ui=nullptr;Inventory items;int selected=0;CCLabelBMFont* selection=nullptr;
-    bool setup(EditorUI* editor){
-        if(!Popup::init(240,220))return false;ui=editor;items=inventory(ui->m_editorLayer);setTitle("Parallen","goldFont.fnt",.6f,20);fit(this,m_mainLayer,240,220);
+    bool setup(EditorUI* editor,Inventory const* supplied){
+        if(!Popup::init(240,220))return false;ui=editor;items=supplied?*supplied:inventory(ui->m_editorLayer);setTitle("Parallen","goldFont.fnt",.6f,20);fit(this,m_mainLayer,240,220);
         m_closeBtn->setVisible(false);m_closeBtn->setEnabled(false);
         auto okay=ButtonSprite::create("OK","goldFont.fnt","GJ_button_01.png",.7f);auto okayButton=CCMenuItemExt::createSpriteExtra(okay,[this](auto){onClose(nullptr);});okayButton->setPosition({120,12+okay->m_BGSprite->getScaledContentSize().height/2});m_buttonMenu->addChild(okayButton);
         iconButton(m_buttonMenu,"GJ_infoIcon_001.png",18,202,1.f,[]{
@@ -933,8 +947,8 @@ class StartWindow:public Popup{
             auto sprite=ButtonSprite::create(title,.6f);
             auto b=CCMenuItemExt::createSpriteExtra(sprite,[action](auto){action();});b->setPosition({120,y});m_buttonMenu->addChild(b);
         };
-        entry("New Parallax",156,[this]{auto p=SetupWindow::create(ui);if(p){p->show();onClose(nullptr);}});
-        entry("Edit Parallax",115,[this]{if(items.rigs.empty()){FLAlertLayer::create("No parallax found","Generate a new rig first, or open a level containing a compatible rig.","OK")->show();return;}auto p=SetupWindow::create(ui,items.rigs[selected],selected);if(p){p->show();onClose(nullptr);}});
+        entry("New Parallax",156,[this]{auto p=SetupWindow::create(ui,{},0,nullptr,false,&items);if(p){p->show();onClose(nullptr);}});
+        entry("Edit Parallax",115,[this]{if(items.rigs.empty()){FLAlertLayer::create("No parallax found","Generate a new rig first, or open a level containing a compatible rig.","OK")->show();return;}auto p=SetupWindow::create(ui,items.rigs[selected],selected,nullptr,false,&items);if(p){p->show();onClose(nullptr);}});
         auto box=NineSlice::create("square02_001.png");box->setContentSize({72,26});box->setPosition({120,74});box->setColor({0,0,0});box->setOpacity(85);m_mainLayer->addChild(box);
         selection=label(m_mainLayer,items.rigs.empty()?"0":"1",120,74,.55f);
         iconButton(m_buttonMenu,"GJ_arrow_01_001.png",67,74,.45f,[this]{choose(-1);});iconButton(m_buttonMenu,"GJ_arrow_01_001.png",173,74,.45f,[this]{choose(1);},180,true);
@@ -942,7 +956,7 @@ class StartWindow:public Popup{
     }
     void choose(int delta){if(items.rigs.empty())return;selected=std::clamp(selected+delta,0,(int)items.rigs.size()-1);selection->setString(std::to_string(selected+1).c_str());}
 public:
-    static StartWindow* create(EditorUI*ui){auto p=new StartWindow;if(p->setup(ui)){p->autorelease();return p;}delete p;return nullptr;}
+    static StartWindow* create(EditorUI*ui,Inventory const* supplied=nullptr){auto p=new StartWindow;if(p->setup(ui,supplied)){p->autorelease();return p;}delete p;return nullptr;}
 };
 }
 
